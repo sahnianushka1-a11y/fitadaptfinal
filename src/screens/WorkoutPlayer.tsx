@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react';
 import {
   Play,
@@ -21,6 +20,23 @@ import {
 import { useApp } from '@/context/AppContext';
 import { Card, ProgressBar, EmptyState } from '@/components/ui';
 import type { GeneratedWorkout, Exercise } from '@/types';
+import { usePoseAnalysis } from '@/hooks/usePoseAnalysis';
+import { PersonalCoach } from '@/components/PersonalCoach';
+import { PoseOverlay } from '@/components/PoseOverlay';
+
+// -----------------------------------------
+// POSE KEY: maps a Gemini exercise name to a pose rule
+// -----------------------------------------
+
+type PoseKind = 'squat' | 'pushup' | 'necktilt';
+
+const poseKey = (name: string): PoseKind | '' => {
+  const n = name.toLowerCase();
+  if (n.includes('squat')) return 'squat';
+  if (n.includes('push')) return 'pushup';
+  if (n.includes('neck')) return 'necktilt';
+  return ''; // no pose rule for this exercise
+};
 
 export function WorkoutPlayer({
   workout,
@@ -51,6 +67,37 @@ export function WorkoutPlayer({
 
   const exercises = workout?.exercises ?? [];
   const current = exercises[currentIdx];
+  const currentPoseKey = poseKey(current?.name ?? '');
+
+  // -----------------------------------------
+  // POSE ANALYSIS + COACH FEEDBACK
+  // (hooks must stay above any early return)
+  // -----------------------------------------
+
+  const { reps, feedback, score, tracking, liveRef } = usePoseAnalysis(
+    videoRef,
+    currentPoseKey,
+    phase === 'active' && cameraOn
+  );
+
+  // Speak coach corrections out loud
+  useEffect(() => {
+    if (!feedback || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(feedback));
+  }, [feedback]);
+
+  // Stop speech when leaving the screen
+  useEffect(() => {
+    return () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  // Reset demo error state when the exercise changes
+  useEffect(() => {
+    setDemoFailed(false);
+  }, [currentIdx]);
 
   // -----------------------------------------
   // TIMER
@@ -212,6 +259,8 @@ export function WorkoutPlayer({
       clearInterval(timerRef.current);
     }
 
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
     stopCamera();
 
     const xp = recordWorkout({
@@ -304,18 +353,25 @@ export function WorkoutPlayer({
 
           <Card className="relative overflow-hidden">
 
-            {/* ACTUAL EXERCISE VIDEO */}
+            {/* PERSONAL COACH (squat, push-up, neck tilt) OR STOCK VIDEO */}
             <div className="relative flex h-64 items-center justify-center bg-ink-950 lg:h-80">
 
-              {current && (
-                <ExerciseDemo
-                  exercise={current}
-                  active={phase === 'active'}
-                  failed={demoFailed}
-                  onVideoError={() => setDemoFailed(true)}
-                  onVideoLoad={() => setDemoFailed(false)}
-                />
-              )}
+              {current &&
+                (currentPoseKey ? (
+                  <PersonalCoach
+                    kind={currentPoseKey}
+                    liveRef={liveRef}
+                    name={profile?.name ?? ''}
+                  />
+                ) : (
+                  <ExerciseDemo
+                    exercise={current}
+                    active={phase === 'active'}
+                    failed={demoFailed}
+                    onVideoError={() => setDemoFailed(true)}
+                    onVideoLoad={() => setDemoFailed(false)}
+                  />
+                ))}
 
               {phase === 'rest' && (
                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-ink-950/80 backdrop-blur-sm">
@@ -464,6 +520,15 @@ export function WorkoutPlayer({
                 }`}
               />
 
+              {/* SKELETON OVERLAY */}
+              {cameraOn && (
+                <PoseOverlay
+                  videoRef={videoRef}
+                  liveRef={liveRef}
+                  hasIssue={!!feedback && feedback !== 'Good rep!'}
+                />
+              )}
+
               {!cameraOn && (
                 <div className="flex flex-col items-center gap-3 text-white/30">
                   <Video className="h-12 w-12" />
@@ -480,6 +545,13 @@ export function WorkoutPlayer({
                 <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-rose-500/20 px-2.5 py-1 text-xs text-rose-300">
                   <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
                   LIVE
+                </div>
+              )}
+
+              {/* COACH FEEDBACK CAPTION */}
+              {cameraOn && feedback && (
+                <div className="absolute inset-x-0 bottom-0 z-10 bg-black/60 p-2 text-center text-sm text-white">
+                  {feedback}
                 </div>
               )}
 
@@ -516,16 +588,26 @@ export function WorkoutPlayer({
                 </div>
               )}
 
+              {/* LIVE FORM TRACKING STATUS */}
               <div className="mt-3 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 text-center">
                 <Sparkles className="mx-auto mb-1 h-4 w-4 text-violet-400" />
 
-                <p className="text-xs font-medium text-violet-300">
-                  AI form coaching — coming soon
-                </p>
-
-                <p className="mt-0.5 text-[10px] text-white/40">
-                  Live camera preview is available. Pose detection is not yet active.
-                </p>
+                {!currentPoseKey ? (
+                  <p className="text-xs text-white/50">
+                    Form tracking isn't available for this exercise yet.
+                  </p>
+                ) : !cameraOn ? (
+                  <p className="text-xs text-white/50">
+                    Start the camera to get live form feedback.
+                  </p>
+                ) : (
+                  <p className="text-xs font-medium text-violet-300">
+                    {tracking
+                      ? 'Tracking you ✅'
+                      : 'Step back so your full body is visible'}
+                    {' · '}Reps: {reps} · Form: {score}%
+                  </p>
+                )}
               </div>
 
             </div>
@@ -591,7 +673,7 @@ export function WorkoutPlayer({
 }
 
 // -----------------------------------------
-// EXERCISE VIDEO PLAYER
+// STOCK EXERCISE VIDEO (for exercises without a personal coach)
 // -----------------------------------------
 
 function getExerciseVideo(exercise: Exercise): string {
@@ -615,6 +697,10 @@ function getExerciseVideo(exercise: Exercise): string {
 
   if (name.includes('push')) {
     return '/exercises/push-up.mp4';
+  }
+
+  if (name.includes('neck')) {
+    return '/exercises/necktilt.mp4';
   }
 
   if (name.includes('stretch') || name.includes('mobility')) {
@@ -650,7 +736,8 @@ function ExerciseDemo({
   const isStretch =
     name.includes('stretch') ||
     name.includes('mobility') ||
-    name.includes('yoga');
+    name.includes('yoga') ||
+    name.includes('neck');
 
   return (
     <div className="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-ink-800 to-ink-950">
