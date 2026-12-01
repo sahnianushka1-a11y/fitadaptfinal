@@ -1,3 +1,4 @@
+
 export type CoachPersonality =
   | 'Supportive bestie'
   | 'Savage motivator'
@@ -202,7 +203,13 @@ export interface Progress {
 
 export type Level = 'Rookie' | 'Consistent Human' | 'Main Character' | 'Beast Mode';
 
-export type Tab = 'home' | 'plan' | 'workouts' | 'progress' | 'profile';
+export type Tab =
+  | 'home'
+  | 'plan'
+  | 'workouts'
+  | 'yoga'
+  | 'progress'
+  | 'profile';
 
 export interface AppState {
   profile: UserProfile | null;

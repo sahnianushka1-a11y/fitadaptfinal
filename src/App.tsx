@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+
+import { useState } from 'react';
+
 import { AppProvider, useApp } from '@/context/AppContext';
 import { Welcome } from '@/screens/Welcome';
 import { Onboarding } from '@/screens/Onboarding';
@@ -9,14 +11,20 @@ import { WorkoutPlayer } from '@/screens/WorkoutPlayer';
 import { WeeklyPlan } from '@/screens/WeeklyPlan';
 import { Progress } from '@/screens/Progress';
 import { Profile } from '@/screens/Profile';
+import { YogaCheckIn } from '@/screens/YogaCheckIn';
+
 import type { Tab, GeneratedWorkout } from '@/types';
 
 function AppContent() {
-  const { isOnboarded, profile, onboarding } = useApp();
+  const { profile, onboarding } = useApp();
+
   const [tab, setTab] = useState<Tab>('home');
-  const [activeWorkout, setActiveWorkout] = useState<GeneratedWorkout | null>(null);
+
+  const [activeWorkout, setActiveWorkout] =
+    useState<GeneratedWorkout | null>(null);
 
   if (!profile) return <Welcome />;
+
   if (!onboarding) return <Onboarding />;
 
   const handleLogout = () => {
@@ -27,21 +35,37 @@ function AppContent() {
     switch (tab) {
       case 'home':
         return <Dashboard onNavigate={setTab} />;
+
       case 'plan':
         return <WeeklyPlan onNavigate={setTab} />;
+
       case 'workouts':
         return activeWorkout ? (
-          <WorkoutPlayer workout={activeWorkout} onClear={() => setActiveWorkout(null)} />
+          <WorkoutPlayer
+            workout={activeWorkout}
+            onClear={() => setActiveWorkout(null)}
+          />
         ) : (
           <WorkoutGenerator
             onNavigate={setTab}
-            onWorkoutReady={(w) => setActiveWorkout(w)}
+            onWorkoutReady={(workout) => setActiveWorkout(workout)}
           />
         );
+
+      case 'yoga':
+        return <YogaCheckIn onNavigate={setTab} />;
+
       case 'progress':
         return <Progress />;
+
       case 'profile':
-        return <Profile onNavigate={setTab} onLogout={handleLogout} />;
+        return (
+          <Profile
+            onNavigate={setTab}
+            onLogout={handleLogout}
+          />
+        );
+
       default:
         return <Dashboard onNavigate={setTab} />;
     }
