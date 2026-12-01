@@ -21,16 +21,20 @@ import {
   ShieldAlert,
   ChevronDown,
   ChevronUp,
+  Languages,
+  Send,
 } from 'lucide-react';
 
 import { useApp } from '@/context/AppContext';
 import { Card, ProgressBar, EmptyState } from '@/components/ui';
-import type { GeneratedWorkout, NormalizedExercise } from '@/types';
+import type { CoachLanguage, Exercise, GeneratedWorkout, NormalizedExercise } from '@/types';
 import { normalizeExercise } from '@/lib/exerciseNormalizer';
 import { usePoseAnalysis } from '@/hooks/usePoseAnalysis';
 import { getPoseRule } from '@/lib/poseRules';
 import { PoseOverlay } from '@/components/PoseOverlay';
 import { ExerciseAnimator } from '@/components/ExerciseAnimator';
+import { CoachCompanionDrawer } from '@/components/CoachCompanionDrawer';
+import { fetchFormFeedback, sendCoachChat } from '@/lib/api';
 import { voiceCoach } from '@/lib/voiceCoach';
 import {
   buildPreExerciseBriefing,
@@ -39,6 +43,19 @@ import {
   type CoachCue,
 } from '@/lib/coachingEngine';
 
+const COACH_LANGUAGES: CoachLanguage[] = [
+  'English',
+  'Hindi',
+  'Kannada',
+  'Hinglish',
+  'Punjabi',
+  'Tamil',
+  'Telugu',
+  'Malayalam',
+  'Marathi',
+  'Bengali',
+];
+
 export function WorkoutPlayer({
   workout,
   onClear,
@@ -46,14 +63,19 @@ export function WorkoutPlayer({
   workout: GeneratedWorkout | null;
   onClear: () => void;
 }) {
-  const { recordWorkout, profile, onboarding } = useApp();
+  const { recordWorkout, profile, onboarding, coachLanguage, setCoachLanguage } = useApp();
+
+  const [overrideExercises, setOverrideExercises] = useState<Exercise[] | null>(null);
+  useEffect(() => {
+    setOverrideExercises(null);
+  }, [workout]);
 
   const exercises: NormalizedExercise[] = useMemo(
     () =>
-      (workout?.exercises ?? []).map((ex, idx) =>
+      (overrideExercises ?? workout?.exercises ?? []).map((ex, idx) =>
         normalizeExercise(ex as unknown as Record<string, unknown>, idx)
       ),
-    [workout]
+    [overrideExercises, workout]
   );
 
   const [phase, setPhase] = useState<
@@ -83,16 +105,37 @@ export function WorkoutPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startingCameraRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const current = exercises[currentIdx];
   const poseRule = getPoseRule(current?.poseRuleKey);
   const coachPersonality = onboarding?.coachPersonality ?? 'Supportive bestie';
-  const coachLanguage = onboarding?.coachLanguage ?? 'English';
 
   // Sync voice coach settings
   useEffect(() => {
     voiceCoach.setLanguage(coachLanguage);
   }, [coachLanguage]);
+
+  const handleLanguageChange = (nextLang: CoachLanguage) => {
+    // Stop any in-flight old-language audio without interrupting reps, sets, timer, or camera
+    voiceCoach.stop();
+    voiceCoach.setLanguage(nextLang);
+    setCoachLanguage(nextLang);
+  };
+
+  const handleSubstituteCurrent = (replacement: Exercise) => {
+    const base = [...(overrideExercises ?? workout?.exercises ?? [])];
+    if (currentIdx >= 0 && currentIdx < base.length) {
+      base[currentIdx] = replacement;
+      setOverrideExercises(base);
+      setCoachBanner({
+        text: `Swapped to ${replacement.name}. Animation and pose rules updated!`,
+        priority: 'movement',
+      });
+      voiceCoach.speak(`Switched to ${replacement.name}.`, 'movement', 500);
+    }
+  };
 
   useEffect(() => {
     voiceCoach.setEnabled(voiceEnabled);
@@ -126,12 +169,14 @@ export function WorkoutPlayer({
   } = usePoseAnalysis(
     videoRef,
     current?.poseRuleKey ?? null,
-    phase === 'active' && cameraOn
+    phase === 'active' && cameraOn,
+    `${currentIdx}-${currentSet}`
   );
 
-  // Stop speech & camera on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       voiceCoach.stop();
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -162,6 +207,7 @@ export function WorkoutPlayer({
   // Evaluate live CV coaching cues during active exercise
   const lastRepCueRef = useRef(0);
   const lastHoldCueRef = useRef(0);
+  const lastLlmFormAtRef = useRef(0);
 
   useEffect(() => {
     if (phase !== 'active' || !current) return;
@@ -194,6 +240,29 @@ export function WorkoutPlayer({
 
     setCoachBanner(cue);
     voiceCoach.speak(cue.text, cue.priority, cue.priority === 'setup' ? 6000 : 3800);
+
+    // Enrich validated safety/form events via LLM (throttled, never per-frame, never blocking local tracking)
+    if (
+      (cue.priority === 'safety' || cue.priority === 'form') &&
+      Date.now() - lastLlmFormAtRef.current > 8000
+    ) {
+      lastLlmFormAtRef.current = Date.now();
+      const targetLang = coachLanguage;
+      fetchFormFeedback({
+        exerciseName: current.name,
+        movementPhase: phaseLabel,
+        detectedIssue: cue.text,
+        issueSeverity: cue.priority,
+        reps,
+        language: targetLang,
+        personality: coachPersonality,
+      }).then((res) => {
+        if (res.cue && res.cue !== cue.text) {
+          setCoachBanner({ text: res.cue, priority: cue.priority });
+          voiceCoach.speak(res.cue, cue.priority, 3500);
+        }
+      });
+    }
   }, [
     phase,
     current,
@@ -205,6 +274,8 @@ export function WorkoutPlayer({
     holdSeconds,
     tempoStatus,
     coachPersonality,
+    coachLanguage,
+    phaseLabel,
     cameraOn,
   ]);
 
@@ -255,15 +326,18 @@ export function WorkoutPlayer({
   // Camera start / stop / switch
   const startCamera = useCallback(
     async (mode: 'user' | 'environment' = facingMode) => {
+      if (startingCameraRef.current) return;
+      startingCameraRef.current = true;
       setCameraError('');
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
           throw new Error(
-            'Camera is unavailable. Open the app using localhost or HTTPS.'
+            'Camera is unavailable in this browser. Open the app using localhost or HTTPS.'
           );
         }
 
         streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
 
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
@@ -274,14 +348,37 @@ export function WorkoutPlayer({
           audio: false,
         });
 
+        if (!mountedRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
         streamRef.current = stream;
         setFacingMode(mode);
         setCameraOn(true);
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Could not access camera.';
-        setCameraError(message);
-        setCameraOn(false);
+        let message = 'Could not access camera.';
+        if (err instanceof DOMException) {
+          if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+            message = 'Camera permission was denied. Allow camera access in your browser settings and try again.';
+          } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+            message = 'No camera device was found on this device.';
+          } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+            message = 'Your camera is currently in use by another app or tab.';
+          } else if (err.name === 'OverconstrainedError') {
+            message = 'Requested camera mode is unavailable. Try switching cameras.';
+          } else if (err.message) {
+            message = err.message;
+          }
+        } else if (err instanceof Error && err.message) {
+          message = err.message;
+        }
+        if (mountedRef.current) {
+          setCameraError(message);
+          setCameraOn(false);
+        }
+      } finally {
+        startingCameraRef.current = false;
       }
     },
     [facingMode]
@@ -483,7 +580,23 @@ export function WorkoutPlayer({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-white/80">
+            <Languages className="h-3.5 w-3.5 text-cyan-300" />
+            <select
+              aria-label="Coach language"
+              value={coachLanguage}
+              onChange={(e) => handleLanguageChange(e.target.value as CoachLanguage)}
+              className="bg-transparent text-xs font-medium text-white outline-none"
+            >
+              {COACH_LANGUAGES.map((lang) => (
+                <option key={lang} value={lang} className="bg-ink-900 text-white">
+                  {lang}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <button
             type="button"
             onClick={() => setVoiceEnabled((v) => !v)}
@@ -755,6 +868,8 @@ export function WorkoutPlayer({
                       ? 'Adjust framing'
                       : trackingStatus === 'loading'
                       ? 'Loading AI...'
+                      : trackingStatus === 'error'
+                      ? 'AI model unavailable'
                       : 'No pose detected'}
                   </span>
                 </div>
@@ -918,6 +1033,11 @@ export function WorkoutPlayer({
           )}
         </div>
       </div>
+
+      <CoachCompanionDrawer
+        currentExerciseName={current?.name}
+        onSubstituteExercise={handleSubstituteCurrent}
+      />
     </div>
   );
 }
@@ -939,6 +1059,31 @@ function CompletionScreen({
   onExit: () => void;
   name: string;
 }) {
+  const { coachLanguage, onboarding } = useApp();
+  const [feeling, setFeeling] = useState('');
+  const [coachReply, setCoachReply] = useState('');
+  const [asking, setAsking] = useState(false);
+
+  const askCoach = async (text: string) => {
+    const clean = text.trim();
+    if (!clean || asking) return;
+    setAsking(true);
+    setFeeling('');
+    const res = await sendCoachChat({
+      message: `I just finished ${workout.title} (${workout.estimatedMinutes} min, ${workout.exercises.length} exercises). How I feel: ${clean}`,
+      history: [],
+      context: {
+        goal: onboarding?.goal ?? 'General fitness',
+        personality: onboarding?.coachPersonality ?? 'Supportive bestie',
+        language: coachLanguage,
+        completedWorkout: workout.title,
+      },
+    });
+    setCoachReply(res.reply);
+    setAsking(false);
+    voiceCoach.speak(res.reply, 'encouragement', 500);
+  };
+
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center text-center animate-scale-in">
       <div className="relative mb-6">
@@ -977,6 +1122,52 @@ function CompletionScreen({
           </p>
         </Card>
       </div>
+
+      {/* Post-workout AI check-in */}
+      <Card className="mt-6 w-full max-w-md p-4 text-left">
+        <p className="text-xs font-semibold uppercase tracking-wider text-lime-300">
+          AI Coach Check-In · How did that feel today?
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {['Felt great!', 'Challenging', 'Legs felt tired'].map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              onClick={() => askCoach(chip)}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/75 hover:bg-white/10"
+            >
+              {chip}
+            </button>
+          ))}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            askCoach(feeling);
+          }}
+          className="mt-2.5 flex gap-2"
+        >
+          <input
+            type="text"
+            value={feeling}
+            onChange={(e) => setFeeling(e.target.value)}
+            placeholder="Tell your coach how it felt..."
+            className="flex-1 rounded-xl border border-white/10 bg-ink-950 px-3 py-2 text-xs text-white outline-none"
+          />
+          <button
+            type="submit"
+            disabled={asking || !feeling.trim()}
+            className="rounded-xl bg-lime-400 px-3 py-2 text-xs font-semibold text-ink-950 disabled:opacity-40"
+          >
+            <Send className="h-3.5 w-3.5" />
+          </button>
+        </form>
+        {coachReply && (
+          <p className="mt-3 rounded-xl border border-lime-400/20 bg-lime-400/5 p-3 text-xs leading-relaxed text-white/85">
+            {coachReply}
+          </p>
+        )}
+      </Card>
 
       <div className="mt-8 flex gap-3">
         <button type="button" onClick={onReset} className="btn-ghost">

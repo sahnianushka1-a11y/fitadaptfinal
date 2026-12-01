@@ -18,10 +18,13 @@ import {
   Pencil,
   Check,
   X,
+  Sparkles,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Card, StatCard, ProgressBar, SectionHeader, EmptyState, Badge } from '@/components/ui';
 import { levelInfo, completedThisWeek } from '@/lib/storage';
+import { computeAnalytics, type AnalyticsRange } from '@/lib/analytics';
+import { fetchWeeklyReport } from '@/lib/api';
 import type { HealthData, Achievement } from '@/types';
 
 const iconMap: Record<string, typeof Flame> = {
@@ -36,12 +39,19 @@ const defaultHealth: HealthData = {
 };
 
 export function Progress() {
-  const { progress, onboarding } = useApp();
+  const { progress, scheduledWorkouts, coachLanguage, onboarding } = useApp();
   const { current, next, progress: levelProgress, xpInLevel, xpForNext } = levelInfo(progress.xp);
+  const [range, setRange] = useState<AnalyticsRange>('7d');
+  const [aiReport, setAiReport] = useState<{ summary: string; nextWeekGoal?: string } | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
   const [health, setHealth] = useState<HealthData>(defaultHealth);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<HealthData>(defaultHealth);
   const weekCount = completedThisWeek(progress.completedWorkouts);
+  const analytics = useMemo(
+    () => computeAnalytics(progress.completedWorkouts, scheduledWorkouts, range),
+    [progress.completedWorkouts, scheduledWorkouts, range]
+  );
 
   const recentWorkouts = useMemo(
     () => [...progress.completedWorkouts].reverse().slice(0, 5),
@@ -89,6 +99,101 @@ export function Progress() {
         <StatCard icon={<Trophy className="h-5 w-5" />} label="Badges" value={`${unlocked.length}`} sub={`of ${progress.achievements.length}`} accent="cyan" />
         <StatCard icon={<Dumbbell className="h-5 w-5" />} label="Workouts" value={progress.completedWorkouts.length} sub={`${weekCount} this week`} accent="lime" />
       </div>
+
+      {/* Real Progress Analytics */}
+      <Card className="p-5 animate-fade-up" style={{ animationDelay: '0.12s' }}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-base font-semibold text-white">
+              Activity &amp; Consistency Analytics
+            </h3>
+            <p className="text-xs text-white/45">
+              Calculated from your recorded sessions ({analytics.completionRate}% completion rate)
+            </p>
+          </div>
+          <div className="flex gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+            {(['7d', '30d', '3m', '6m'] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  range === r ? 'bg-lime-400 text-ink-950' : 'text-white/60 hover:text-white'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Active Minutes Bar Chart */}
+        <div className="mb-4 flex h-28 items-end gap-2 rounded-xl border border-white/5 bg-black/20 p-3">
+          {analytics.weeklyMinutesSeries.map((b) => {
+            const maxMins = Math.max(1, ...analytics.weeklyMinutesSeries.map((x) => x.minutes));
+            const hPct = Math.round((b.minutes / maxMins) * 100);
+            return (
+              <div key={b.label} className="flex flex-1 flex-col items-center gap-1">
+                <div className="flex h-16 w-full items-end justify-center">
+                  <div
+                    className="w-full max-w-[28px] rounded-t-md bg-lime-400/80 transition-all"
+                    style={{ height: `${Math.max(4, hPct)}%` }}
+                    title={`${b.minutes} min`}
+                  />
+                </div>
+                <span className="text-[10px] text-white/40">{b.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="space-y-1.5">
+          {analytics.insights.map((ins, i) => (
+            <p key={i} className="text-xs text-white/70">
+              • {ins}
+            </p>
+          ))}
+        </div>
+
+        <div className="mt-4 border-t border-white/10 pt-3">
+          <button
+            type="button"
+            disabled={reportLoading}
+            onClick={async () => {
+              setReportLoading(true);
+              const res = await fetchWeeklyReport({
+                stats: {
+                  completedCount: analytics.completedCount,
+                  previousCompletedCount: analytics.previousCompletedCount,
+                  totalMinutes: analytics.totalMinutes,
+                  completionRate: analytics.completionRate,
+                  streak: progress.streak,
+                  muscleDistribution: analytics.muscleDistribution,
+                },
+                language: coachLanguage,
+                personality: onboarding?.coachPersonality ?? 'Supportive bestie',
+              });
+              setAiReport(res);
+              setReportLoading(false);
+            }}
+            className="btn-ghost py-2 text-xs"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-lime-300" />
+            {reportLoading ? 'Generating AI Report...' : 'Generate AI Weekly Report'}
+          </button>
+
+          {aiReport && (
+            <div className="mt-3 rounded-xl border border-lime-400/20 bg-lime-400/5 p-3 text-xs text-white/85">
+              <p className="leading-relaxed">{aiReport.summary}</p>
+              {aiReport.nextWeekGoal && (
+                <p className="mt-1.5 font-medium text-lime-300">
+                  Next week goal: {aiReport.nextWeekGoal}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
 
       {/* Achievements */}
       <div className="animate-fade-up" style={{ animationDelay: '0.15s' }}>

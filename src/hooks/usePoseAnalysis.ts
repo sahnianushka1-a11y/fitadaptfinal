@@ -50,7 +50,8 @@ const POSE_MODEL_URL =
 export function usePoseAnalysis(
   videoRef: RefObject<HTMLVideoElement | null>,
   exerciseKey: string | null,
-  active: boolean
+  active: boolean,
+  resetKey?: string
 ): PoseAnalysisHookResult {
   const rule = getPoseRule(exerciseKey);
 
@@ -74,6 +75,10 @@ export function usePoseAnalysis(
 
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const rafRef = useRef(0);
+  const lastDetectTsRef = useRef(0);
+  const holdMsRef = useRef(0);
+  const goodFramesRef = useRef(0);
+  const totalFramesRef = useRef(0);
 
   // Load MediaPipe PoseLandmarker once and clean up on unmount
   useEffect(() => {
@@ -109,7 +114,7 @@ export function usePoseAnalysis(
     };
   }, []);
 
-  // Reset per-exercise counters & run detection loop when active
+  // Reset per-exercise/set counters only when exerciseKey or resetKey changes (not on pause/resume)
   useEffect(() => {
     setReps(0);
     setHoldSeconds(0);
@@ -118,8 +123,14 @@ export function usePoseAnalysis(
     setIssueSeverity(null);
     setPhaseLabel('Ready');
     setTempoStatus('steady');
+    holdMsRef.current = 0;
+    goodFramesRef.current = 0;
+    totalFramesRef.current = 0;
     liveRef.current = { metric: 0, pts: null, goodForm: true };
+  }, [exerciseKey, resetKey]);
 
+  // Run detection loop when active
+  useEffect(() => {
     if (!rule) {
       setTracking(false);
       setTrackingStatus(active ? 'unsupported' : 'idle');
@@ -149,10 +160,7 @@ export function usePoseAnalysis(
     let peakFrames = 0;
     let lastRepAt = 0;
     let repStartAt = 0;
-    let holdMs = 0;
     let lastHoldTick: number | null = null;
-    let goodFrames = 0;
-    let totalFrames = 0;
     let frameCount = 0;
     let lastIssueAt = 0;
     let lastVideoTime = -1;
@@ -180,7 +188,9 @@ export function usePoseAnalysis(
         video.currentTime !== lastVideoTime
       ) {
         lastVideoTime = video.currentTime;
-        const now = performance.now();
+        const rawNow = performance.now();
+        const now = Math.max(rawNow, lastDetectTsRef.current + 1);
+        lastDetectTsRef.current = now;
 
         try {
           const res = landmarker.detectForVideo(video, now);
@@ -219,12 +229,12 @@ export function usePoseAnalysis(
               setPhaseLabel(a.phaseLabel);
             }
 
-            totalFrames++;
-            if (a.isGoodForm) goodFrames++;
+            totalFramesRef.current++;
+            if (a.isGoodForm) goodFramesRef.current++;
 
             frameCount++;
-            if (frameCount % 15 === 0 && totalFrames > 0) {
-              setScore(Math.round((goodFrames / totalFrames) * 100));
+            if (frameCount % 15 === 0 && totalFramesRef.current > 0) {
+              setScore(Math.round((goodFramesRef.current / totalFramesRef.current) * 100));
             }
 
             // Rep counting with hysteresis & dwell frames
@@ -274,8 +284,8 @@ export function usePoseAnalysis(
               // Hold mode (plank, sideplank, wallsit, necktilt)
               if (a.phase === 'hold' && a.isGoodForm) {
                 if (lastHoldTick !== null) {
-                  holdMs += now - lastHoldTick;
-                  const secs = Math.floor(holdMs / 1000);
+                  holdMsRef.current += now - lastHoldTick;
+                  const secs = Math.floor(holdMsRef.current / 1000);
                   setHoldSeconds(secs);
                 }
                 lastHoldTick = now;

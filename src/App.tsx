@@ -11,8 +11,13 @@ import { WorkoutPlayer } from '@/screens/WorkoutPlayer';
 import { WeeklyPlan } from '@/screens/WeeklyPlan';
 import { Progress } from '@/screens/Progress';
 import { Profile } from '@/screens/Profile';
+<<<<<<< HEAD
 import { YogaCheckIn } from '@/screens/YogaCheckIn';
 
+=======
+import { LifeSyncCalendar } from '@/screens/LifeSyncCalendar';
+import { CoachCompanionDrawer } from '@/components/CoachCompanionDrawer';
+>>>>>>> 2b14c32 (done)
 import type { Tab, GeneratedWorkout } from '@/types';
 
 function AppContent() {
@@ -35,7 +40,17 @@ function AppContent() {
     switch (tab) {
       case 'home':
         return <Dashboard onNavigate={setTab} />;
+<<<<<<< HEAD
 
+=======
+      case 'calendar':
+        return (
+          <LifeSyncCalendar
+            onNavigate={setTab}
+            onStartWorkout={(w) => setActiveWorkout(w)}
+          />
+        );
+>>>>>>> 2b14c32 (done)
       case 'plan':
         return <WeeklyPlan onNavigate={setTab} />;
 
@@ -74,6 +89,7 @@ function AppContent() {
   return (
     <AppShell active={tab} onNavigate={setTab}>
       {renderTab()}
+      {!(tab === 'workouts' && activeWorkout) && <CoachCompanionDrawer />}
     </AppShell>
   );
 }

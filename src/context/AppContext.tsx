@@ -7,11 +7,17 @@ import {
   type ReactNode,
 } from 'react';
 import type {
-  AppState,
   UserProfile,
   OnboardingData,
   Progress,
   CompletedWorkout,
+  CalendarEvent,
+  ScheduledWorkout,
+  SchedulerPreferences,
+  LifeMode,
+  NotificationSettings,
+  AppNotification,
+  CoachLanguage,
 } from '@/types';
 import {
   loadProfile,
@@ -24,6 +30,25 @@ import {
   todayISO,
   daysBetween,
 } from '@/lib/storage';
+import {
+  loadCalendarEvents,
+  saveCalendarEvents,
+  loadScheduledWorkouts,
+  saveScheduledWorkouts,
+  loadSchedulerPrefs,
+  saveSchedulerPrefs,
+  loadLifeModeOverride,
+  saveLifeModeOverride,
+  detectLifeMode,
+  applyReschedule,
+} from '@/lib/lifeSync';
+import {
+  loadNotificationSettings,
+  saveNotificationSettings,
+  loadNotifications,
+  saveNotifications,
+  buildLifeModeReminderText,
+} from '@/lib/notifications';
 
 interface AppContextValue {
   profile: UserProfile | null;
@@ -37,6 +62,24 @@ interface AppContextValue {
   recordCheckIn: () => void;
   resetProgress: () => void;
   logout: () => void;
+  calendarEvents: CalendarEvent[];
+  addCalendarEvent: (ev: Omit<CalendarEvent, 'id'>) => void;
+  deleteCalendarEvent: (id: string) => void;
+  scheduledWorkouts: ScheduledWorkout[];
+  scheduleWorkout: (w: Omit<ScheduledWorkout, 'id' | 'rescheduleHistory'>) => void;
+  rescheduleScheduledWorkout: (id: string, toDate: string, toTime: string, reason: string) => void;
+  skipScheduledWorkout: (id: string) => void;
+  schedulerPrefs: SchedulerPreferences;
+  setSchedulerPrefs: (p: SchedulerPreferences) => void;
+  lifeModeOverride: LifeMode | null;
+  setLifeModeOverride: (m: LifeMode | null) => void;
+  activeLifeMode: { mode: LifeMode; reason: string; isOverride: boolean };
+  notificationSettings: NotificationSettings;
+  setNotificationSettings: (s: NotificationSettings) => void;
+  notifications: AppNotification[];
+  dismissNotification: (id: string) => void;
+  coachLanguage: CoachLanguage;
+  setCoachLanguage: (lang: CoachLanguage) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -62,10 +105,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const p = loadProgress();
     return recomputeStreak(p);
   });
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(() => loadCalendarEvents());
+  const [scheduledWorkouts, setScheduledWorkouts] = useState<ScheduledWorkout[]>(() =>
+    loadScheduledWorkouts()
+  );
+  const [schedulerPrefs, setSchedulerPrefsState] = useState<SchedulerPreferences>(() =>
+    loadSchedulerPrefs()
+  );
+  const [lifeModeOverride, setLifeModeOverrideState] = useState<LifeMode | null>(() =>
+    loadLifeModeOverride()
+  );
+  const [notificationSettings, setNotificationSettingsState] = useState<NotificationSettings>(() =>
+    loadNotificationSettings()
+  );
+  const [notifications, setNotifications] = useState<AppNotification[]>(() => loadNotifications());
+  const [coachLanguage, setCoachLanguageState] = useState<CoachLanguage>(() => {
+    try {
+      const saved = localStorage.getItem('fitadapt:coach-language') as CoachLanguage | null;
+      return saved ?? loadOnboarding()?.coachLanguage ?? 'English';
+    } catch {
+      return 'English';
+    }
+  });
 
   useEffect(() => { saveProfile(profile); }, [profile]);
   useEffect(() => { saveOnboarding(onboarding); }, [onboarding]);
   useEffect(() => { saveProgress(progress); }, [progress]);
+  useEffect(() => { saveCalendarEvents(calendarEvents); }, [calendarEvents]);
+  useEffect(() => { saveScheduledWorkouts(scheduledWorkouts); }, [scheduledWorkouts]);
+  useEffect(() => { saveSchedulerPrefs(schedulerPrefs); }, [schedulerPrefs]);
+  useEffect(() => { saveLifeModeOverride(lifeModeOverride); }, [lifeModeOverride]);
+  useEffect(() => { saveNotificationSettings(notificationSettings); }, [notificationSettings]);
+  useEffect(() => { saveNotifications(notifications); }, [notifications]);
+
+  const activeLifeMode = useMemo(
+    () => detectLifeMode(todayISO(), calendarEvents, lifeModeOverride),
+    [calendarEvents, lifeModeOverride]
+  );
 
   const value = useMemo<AppContextValue>(() => ({
     profile,
@@ -122,7 +198,91 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setOnboardingState(null);
       setProgress(defaultProgress());
     },
-  }), [profile, onboarding, progress]);
+    calendarEvents,
+    addCalendarEvent: (ev) => {
+      setCalendarEvents((prev) => [...prev, { ...ev, id: crypto.randomUUID() }]);
+    },
+    deleteCalendarEvent: (id) => {
+      setCalendarEvents((prev) => prev.filter((e) => e.id !== id));
+    },
+    scheduledWorkouts,
+    scheduleWorkout: (w) => {
+      const id = crypto.randomUUID();
+      setScheduledWorkouts((prev) => [
+        ...prev.filter((item) => !(item.date === w.date && item.status === 'scheduled')),
+        { ...w, id, rescheduleHistory: [] },
+      ]);
+      if (notificationSettings.enabled) {
+        const body = buildLifeModeReminderText(w.workoutTitle, w.time, activeLifeMode.mode);
+        setNotifications((prev) => [
+          {
+            id: crypto.randomUUID(),
+            title: 'Workout Scheduled',
+            body,
+            createdAt: new Date().toISOString(),
+            read: false,
+            lifeMode: activeLifeMode.mode,
+          },
+          ...prev,
+        ]);
+      }
+    },
+    rescheduleScheduledWorkout: (id, toDate, toTime, reason) => {
+      setScheduledWorkouts((prev) =>
+        prev.map((w) => (w.id === id ? applyReschedule(w, toDate, toTime, reason) : w))
+      );
+      if (notificationSettings.enabled) {
+        setNotifications((prev) => [
+          {
+            id: crypto.randomUUID(),
+            title: 'Workout Rescheduled',
+            body: `Moved to ${toDate} at ${toTime} (${reason}).`,
+            createdAt: new Date().toISOString(),
+            read: false,
+            lifeMode: activeLifeMode.mode,
+          },
+          ...prev,
+        ]);
+      }
+    },
+    skipScheduledWorkout: (id) => {
+      setScheduledWorkouts((prev) =>
+        prev.map((w) => (w.id === id ? { ...w, status: 'skipped' } : w))
+      );
+    },
+    schedulerPrefs,
+    setSchedulerPrefs: (p) => setSchedulerPrefsState(p),
+    lifeModeOverride,
+    setLifeModeOverride: (m) => setLifeModeOverrideState(m),
+    activeLifeMode,
+    notificationSettings,
+    setNotificationSettings: (s) => setNotificationSettingsState(s),
+    notifications,
+    dismissNotification: (id) => {
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+    },
+    coachLanguage,
+    setCoachLanguage: (lang) => {
+      setCoachLanguageState(lang);
+      try {
+        localStorage.setItem('fitadapt:coach-language', lang);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+  }), [
+    profile,
+    onboarding,
+    progress,
+    calendarEvents,
+    scheduledWorkouts,
+    schedulerPrefs,
+    lifeModeOverride,
+    activeLifeMode,
+    notificationSettings,
+    notifications,
+    coachLanguage,
+  ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

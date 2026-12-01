@@ -18,9 +18,10 @@ import { useApp } from '@/context/AppContext';
 import { Card, SectionHeader, EmptyState } from '@/components/ui';
 import {
   generateWorkout,
-  paramsFromOnboarding,
   type GenerateParams,
 } from '@/lib/api';
+import { buildPersonalizedParams } from '@/lib/personalization';
+import { KineticLoader } from '@/components/KineticLoader';
 import { normalizeExercise } from '@/lib/exerciseNormalizer';
 import { ExerciseAnimator } from '@/components/ExerciseAnimator';
 
@@ -33,7 +34,7 @@ export function WorkoutGenerator({
   onNavigate: (t: Tab) => void;
   onWorkoutReady: (w: GeneratedWorkout) => void;
 }) {
-  const { onboarding } = useApp();
+  const { onboarding, progress, activeLifeMode } = useApp();
 
   const [energy, setEnergy] = useState('moderate');
   const [soreness, setSoreness] = useState('none');
@@ -50,11 +51,13 @@ export function WorkoutGenerator({
     setOffline(false);
     setWorkout(null);
 
-    const params: GenerateParams = paramsFromOnboarding(
+    const params: GenerateParams = buildPersonalizedParams({
       onboarding,
       energy,
-      soreness
-    );
+      soreness,
+      lifeMode: activeLifeMode.mode,
+      completedWorkouts: progress.completedWorkouts,
+    });
 
     const res = await generateWorkout(params);
 
@@ -205,15 +208,7 @@ export function WorkoutGenerator({
       {/* Loading */}
       {loading && (
         <Card className="p-6">
-          <div className="space-y-3">
-            <div className="skeleton h-6 w-2/3 rounded-lg" />
-            <div className="skeleton h-4 w-1/3 rounded-lg" />
-            <div className="skeleton h-20 w-full rounded-xl" />
-          </div>
-
-          <p className="mt-4 text-center text-sm text-white/40">
-            Your AI coach is building your personalised plan...
-          </p>
+          <KineticLoader label={`Crafting your ${activeLifeMode.mode} mode workout...`} />
         </Card>
       )}
 
@@ -282,7 +277,11 @@ function WorkoutCard({
           <div className="mb-3 flex flex-wrap gap-2">
             <span className="chip bg-lime-400/15 text-lime-300">
               <Sparkles className="h-3 w-3" />
-              AI-generated
+              {workout.source === 'gemini'
+                ? 'Gemini AI'
+                : workout.source === 'local-fallback'
+                ? 'Smart Fallback'
+                : 'AI-generated'}
             </span>
 
             <span className="chip bg-white/5 text-white/50">

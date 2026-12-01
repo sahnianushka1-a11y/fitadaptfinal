@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 
 import {
   Home,
@@ -9,12 +10,16 @@ import {
   Leaf,
 } from 'lucide-react';
 
+=======
+import { Home, Calendar, CalendarDays, Dumbbell, TrendingUp, User, Dumbbell as Logo } from 'lucide-react';
+>>>>>>> 2b14c32 (done)
 import type { Tab } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { levelInfo } from '@/lib/storage';
 
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
+  { id: 'calendar', label: 'Calendar', icon: Calendar },
   { id: 'plan', label: 'My Plan', icon: CalendarDays },
   { id: 'workouts', label: 'Workouts', icon: Dumbbell },
   { id: 'yoga', label: 'Yoga', icon: Leaf },

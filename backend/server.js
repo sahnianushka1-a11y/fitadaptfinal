@@ -1,9 +1,13 @@
 
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { GoogleGenAI } from "@google/genai";
+import { generateStructuredJson, getProviderStatus } from "./aiOrchestrator.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(__dirname, ".env") });
 dotenv.config();
 
 const app = express();
@@ -13,8 +17,12 @@ app.use(cors());
 app.use(express.json());
 
 app.get("/health", (req, res) => {
+  const providers = getProviderStatus();
   res.json({
     status: "FITADAPT backend is running!",
+    geminiConfigured: providers.gemini,
+    configuredModel: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+    providers,
   });
 });
 
@@ -31,10 +39,13 @@ async function generateWithGemini(prompt) {
     apiKey: process.env.GEMINI_API_KEY,
   });
 
-  const models = [
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
-  ];
+  const candidates = [
+    process.env.GEMINI_MODEL,
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.5-flash-lite",
+  ].filter(Boolean);
+  const models = [...new Set(candidates)];
 
   for (const model of models) {
     try {
@@ -54,14 +65,12 @@ async function generateWithGemini(prompt) {
 
       console.log(`Gemini succeeded: ${model}`);
 
-      return response.text;
+      return { text: response.text, model };
 
     } catch (error) {
-      console.error(
-        `${model} failed:`,
-        error.status || error.code,
-        error.message
-      );
+      const status = error?.status || error?.code || "unknown";
+      const msg = error instanceof Error ? error.message : String(error);
+      console.error(`${model} failed (${status}):`, msg);
 
       // Do not waste requests retrying daily quota errors.
       // Try the next model once, then use local fallback.
@@ -402,25 +411,22 @@ IMPORTANT RULES:
   console.log("Generating personalised FITADAPT workout...");
 
   try {
-    // Try Gemini first
-    const result = await generateWithGemini(prompt);
+    // Orchestrate Gemini -> OpenAI -> Groq
+    const aiResult = await generateStructuredJson(prompt, normalizeWorkoutResponse);
 
-    const parsed = extractJsonObject(result);
-    const workout = normalizeWorkoutResponse(parsed);
-
-    console.log("Gemini workout successfully generated!");
+    console.log(`AI workout generated via ${aiResult.source} (${aiResult.model})!`);
 
     return res.json({
-      workout,
-      source: "gemini",
+      workout: aiResult.data,
+      source: aiResult.source,
+      model: aiResult.model,
+      providerErrors: aiResult.providerErrors,
     });
 
   } catch (error) {
-    console.log(
-      "Gemini unavailable. Activating FITADAPT local fallback."
-    );
-
-    console.error("Gemini error:", error.message);
+    const reason = error instanceof Error ? error.message : "AI providers unavailable";
+    console.log("AI providers unavailable. Activating FITADAPT local fallback.");
+    console.error("Orchestrator error:", reason);
 
     try {
       const workout = generateFallbackWorkout(profile);
@@ -430,6 +436,8 @@ IMPORTANT RULES:
       return res.json({
         workout,
         source: "local-fallback",
+        fallbackReason: reason,
+        providerErrors: error?.providerErrors ?? [],
       });
 
     } catch (fallbackError) {
@@ -439,6 +447,259 @@ IMPORTANT RULES:
         error: "Could not generate a workout. Please try again.",
       });
     }
+  }
+});
+
+// -----------------------------------------
+// 4b. ELEVENLABS VOICE ENDPOINT (OPTIONAL)
+// -----------------------------------------
+
+app.post("/api/voice", async (req, res) => {
+  const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+  if (!text) {
+    return res.status(400).json({ error: "Text is required." });
+  }
+
+  const apiKey = process.env.ELEVENLABS_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({ fallback: true, reason: "ELEVENLABS_API_KEY not configured." });
+  }
+
+  const voiceId = process.env.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL";
+  try {
+    const upstream = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "xi-api-key": apiKey,
+        Accept: "audio/mpeg",
+      },
+      body: JSON.stringify({
+        text: text.slice(0, 400),
+        model_id: "eleven_multilingual_v2",
+        voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!upstream.ok) {
+      return res.status(502).json({ fallback: true, reason: `ElevenLabs HTTP ${upstream.status}` });
+    }
+
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader("Content-Type", "audio/mpeg");
+    return res.send(buffer);
+  } catch {
+    return res.status(502).json({ fallback: true, reason: "ElevenLabs request failed." });
+  }
+});
+
+// -----------------------------------------
+// 4c. CONVERSATIONAL AI COACH & FORM FEEDBACK
+// -----------------------------------------
+
+function buildLocalChatFallback(message, context) {
+  const lower = message.toLowerCase();
+  const lang = String(context?.language || "English");
+  const equipment = Array.isArray(context?.equipment) ? context.equipment : [];
+  const hasDumbbells = equipment.some((e) => String(e).toLowerCase().includes("dumbbell"));
+
+  if (lower.includes("push") && (lower.includes("can't") || lower.includes("cannot") || lower.includes("alternative") || lower.includes("replace"))) {
+    return {
+      reply:
+        lang === "Hindi"
+          ? "कोई बात नहीं! पुश-अप्स की जगह आप ग्लूट ब्रिज या वॉल सिट कर सकते हैं ताकि शरीर पर सुरक्षित लोड आए।"
+          : "No problem at all! Let's swap Push-ups for Glute Bridge (or Wall Push-ups) so you build strength safely without wrist or shoulder strain.",
+      action: "substitute_exercise",
+      substituteExercise: {
+        name: "Glute Bridge",
+        sets: 3,
+        reps: "12",
+        instructions: "Lie on your back with knees bent, press through heels to lift hips, squeeze glutes, and lower slowly.",
+        restSeconds: 30,
+      },
+    };
+  }
+
+  if (lower.includes("15 min") || lower.includes("short") || lower.includes("exam") || lower.includes("busy")) {
+    return {
+      reply:
+        lang === "Hindi"
+          ? "समझ गया! मैंने आपके समय और रिकवरी के अनुसार 15 मिनट का छोटा, असरदार सेशन तैयार करने का सुझाव दिया है।"
+          : "Got it! Let's keep it focused and sustainable with a 15-minute adaptive session tailored to your current schedule.",
+      action: "generate_workout",
+      suggestedWorkoutParams: {
+        minutes: 15,
+        energy: lower.includes("exam") || lower.includes("tired") ? "low" : "moderate",
+        soreness: lower.includes("sore") ? "moderate" : "none",
+      },
+    };
+  }
+
+  if (lower.includes("sore") || lower.includes("pain") || lower.includes("tired")) {
+    return {
+      reply:
+        "Recovery matters just as much as training. If you're feeling sore, let's switch to a low-intensity mobility and recovery session—never push through sharp pain.",
+      action: "generate_workout",
+      suggestedWorkoutParams: {
+        minutes: 15,
+        energy: "low",
+        soreness: "heavy",
+      },
+    };
+  }
+
+  return {
+    reply: `I'm here with you! Based on your ${context?.goal || "fitness"} goal and ${
+      hasDumbbells ? "dumbbells + bodyweight" : "bodyweight-only"
+    } setup, focus on controlled reps and steady breathing. Ask me to adjust workout duration, swap an exercise, or explain your progress anytime.`,
+    action: "none",
+  };
+}
+
+app.post("/api/coach/chat", async (req, res) => {
+  const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+  if (!message) {
+    return res.status(400).json({ error: "Message is required." });
+  }
+
+  const context = req.body?.context && typeof req.body.context === "object" ? req.body.context : {};
+  const history = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
+
+  const prompt = `
+You are FITADAPT's conversational AI fitness companion.
+COACH PERSONALITY: ${context.personality || "Supportive bestie"}
+COACH LANGUAGE: ${context.language || "English"} (Respond naturally in this language! Use natural Hinglish if Hinglish is selected.)
+
+USER CONTEXT (verified backend/app data — do NOT invent stats):
+${JSON.stringify(context, null, 2)}
+
+RECENT CHAT:
+${JSON.stringify(history)}
+
+USER MESSAGE:
+"${message}"
+
+SAFETY & GROUNDING RULES:
+- Never diagnose injuries or diseases, and never claim BMI is a medical diagnosis.
+- Never recommend exercising through sharp pain.
+- Never recommend equipment not listed in context.equipment (empty = bodyweight only).
+- Never invent workout statistics not present in context.
+
+Return ONLY valid JSON:
+{
+  "reply": "Natural, concise, encouraging response in the selected language and personality",
+  "action": "none | generate_workout | substitute_exercise",
+  "suggestedWorkoutParams": { "minutes": 15, "energy": "low|moderate|high", "soreness": "none|light|moderate|heavy" },
+  "substituteExercise": { "name": "Exercise name", "sets": 3, "reps": "10", "instructions": "Clear instructions", "restSeconds": 30 }
+}
+`;
+
+  try {
+    const aiResult = await generateStructuredJson(prompt, (obj) => {
+      if (!obj || typeof obj.reply !== "string" || !obj.reply.trim()) {
+        throw new Error("Invalid coach chat response.");
+      }
+      return obj;
+    });
+
+    return res.json({
+      ...aiResult.data,
+      source: aiResult.source,
+      model: aiResult.model,
+    });
+  } catch {
+    const fallback = buildLocalChatFallback(message, context);
+    return res.json({
+      ...fallback,
+      source: "local-fallback",
+    });
+  }
+});
+
+app.post("/api/coach/form-feedback", async (req, res) => {
+  const event = req.body;
+  if (!event || typeof event.exerciseName !== "string" || typeof event.detectedIssue !== "string") {
+    return res.status(400).json({ error: "exerciseName and detectedIssue are required." });
+  }
+
+  const language = String(event.language || "English");
+  const personality = String(event.personality || "Supportive bestie");
+
+  const prompt = `
+You are FITADAPT's real-time AI workout coach.
+COACH PERSONALITY: ${personality}
+COACH LANGUAGE: ${language} (Write naturally in this language!)
+
+A local MediaPipe computer-vision check detected ONLY this validated observation:
+- Exercise: ${event.exerciseName}
+- Movement phase: ${event.movementPhase || "active"}
+- Detected issue: ${event.detectedIssue}
+- Severity: ${event.issueSeverity || "form"}
+- Reps completed: ${Number(event.reps) || 0}
+
+RULES:
+- Rewrite the detected issue into ONE short, natural, spoken coaching cue (max 18 words) matching the personality and language.
+- Do NOT invent any other posture error that was not detected.
+- Preserve safety first. No body-shaming.
+
+Return ONLY valid JSON:
+{ "cue": "Short spoken coaching message" }
+`;
+
+  try {
+    const aiResult = await generateStructuredJson(prompt, (obj) => {
+      if (!obj || typeof obj.cue !== "string" || !obj.cue.trim()) {
+        throw new Error("Invalid form-feedback response.");
+      }
+      return obj;
+    });
+    return res.json({ cue: aiResult.data.cue.trim(), source: aiResult.source });
+  } catch {
+    return res.json({ cue: event.detectedIssue, source: "local-fallback" });
+  }
+});
+
+app.post("/api/coach/weekly-report", async (req, res) => {
+  const stats = req.body?.stats;
+  if (!stats || typeof stats !== "object") {
+    return res.status(400).json({ error: "stats object is required." });
+  }
+
+  const language = String(req.body?.language || "English");
+  const personality = String(req.body?.personality || "Supportive bestie");
+
+  const prompt = `
+You are FITADAPT's AI fitness coach writing a concise weekly report.
+COACH PERSONALITY: ${personality}
+COACH LANGUAGE: ${language}
+
+ACTUAL RECORDED STATS (use ONLY these numbers, never invent calories or extra workouts):
+${JSON.stringify(stats, null, 2)}
+
+Return ONLY valid JSON:
+{
+  "summary": "2-3 sentence encouraging summary grounded in the actual numbers",
+  "nextWeekGoal": "1 realistic, specific goal for next week"
+}
+`;
+
+  try {
+    const aiResult = await generateStructuredJson(prompt, (obj) => {
+      if (!obj || typeof obj.summary !== "string") {
+        throw new Error("Invalid weekly report response.");
+      }
+      return obj;
+    });
+    return res.json({ ...aiResult.data, source: aiResult.source });
+  } catch {
+    return res.json({
+      summary: `You completed ${stats.completedCount ?? 0} workouts totaling ${
+        stats.totalMinutes ?? 0
+      } active minutes (${stats.completionRate ?? 0}% consistency). Keep building steady momentum!`,
+      nextWeekGoal: "Aim for consistent, form-focused sessions on your scheduled days.",
+      source: "local-fallback",
+    });
   }
 });
 

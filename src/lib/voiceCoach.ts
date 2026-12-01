@@ -30,6 +30,7 @@ class VoiceCoachManager {
   private lastSpokenAt = 0;
   private lastText = '';
   private lastTextAt = 0;
+  private watchdogId: ReturnType<typeof setTimeout> | null = null;
 
   isSupported(): boolean {
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -56,6 +57,18 @@ class VoiceCoachManager {
         return 'hi-IN';
       case 'Kannada':
         return 'kn-IN';
+      case 'Punjabi':
+        return 'pa-IN';
+      case 'Tamil':
+        return 'ta-IN';
+      case 'Telugu':
+        return 'te-IN';
+      case 'Malayalam':
+        return 'ml-IN';
+      case 'Marathi':
+        return 'mr-IN';
+      case 'Bengali':
+        return 'bn-IN';
       case 'Hinglish':
         return 'en-IN';
       default:
@@ -115,7 +128,16 @@ class VoiceCoachManager {
     }
   }
 
+  private clearWatchdog(): void {
+    if (this.watchdogId !== null) {
+      clearTimeout(this.watchdogId);
+      this.watchdogId = null;
+    }
+  }
+
   private pump(): void {
+    this.clearWatchdog();
+
     if (!this.enabled || !this.isSupported()) {
       this.queue = [];
       this.speaking = false;
@@ -135,6 +157,10 @@ class VoiceCoachManager {
     this.lastTextAt = now;
 
     try {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+
       const utterance = new SpeechSynthesisUtterance(next.text);
       const langTag = this.getLangTag();
       utterance.lang = langTag;
@@ -143,17 +169,22 @@ class VoiceCoachManager {
       utterance.rate = 0.98;
       utterance.pitch = 1.0;
 
-      utterance.onend = () => {
-        this.speaking = false;
-        this.pump();
-      };
-      utterance.onerror = () => {
+      const finish = () => {
+        this.clearWatchdog();
         this.speaking = false;
         this.pump();
       };
 
+      utterance.onend = finish;
+      utterance.onerror = finish;
+
+      // Guard against browsers that occasionally drop speechSynthesis onend events
+      const maxMs = Math.max(5000, next.text.length * 110);
+      this.watchdogId = setTimeout(finish, maxMs);
+
       window.speechSynthesis.speak(utterance);
     } catch {
+      this.clearWatchdog();
       this.speaking = false;
     }
   }
@@ -177,6 +208,7 @@ class VoiceCoachManager {
   }
 
   stop(): void {
+    this.clearWatchdog();
     this.queue = [];
     this.speaking = false;
     if (this.isSupported()) {
