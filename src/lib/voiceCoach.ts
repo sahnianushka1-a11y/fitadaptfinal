@@ -31,6 +31,9 @@ class VoiceCoachManager {
   private lastText = '';
   private lastTextAt = 0;
   private watchdogId: ReturnType<typeof setTimeout> | null = null;
+  private audioCache = new Map<string, string>();
+  private currentAudio: HTMLAudioElement | null = null;
+  private elevenLabsUnavailable = false;
 
   isSupported(): boolean {
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -156,12 +159,74 @@ class VoiceCoachManager {
     this.lastText = next.text;
     this.lastTextAt = now;
 
+    const finish = () => {
+      this.clearWatchdog();
+      this.speaking = false;
+      this.pump();
+    };
+
+    // Try cached/optional ElevenLabs endpoint for high-priority/non-English cues, then fall back cleanly
+    if (!this.elevenLabsUnavailable && typeof Audio !== 'undefined' && typeof fetch !== 'undefined') {
+      const cacheKey = `${this.language}:${next.text}`;
+      const cachedUrl = this.audioCache.get(cacheKey);
+      if (cachedUrl) {
+        this.playAudioUrl(cachedUrl, finish, () => this.speakBrowser(next.text, finish));
+        return;
+      }
+      const apiBase = (import.meta as unknown as { env?: Record<string, string> })?.env?.VITE_API_URL ?? 'http://localhost:8787';
+      fetch(`${apiBase}/api/voice`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: next.text }),
+        signal: AbortSignal.timeout(4000),
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            if (res.status === 503) this.elevenLabsUnavailable = true;
+            throw new Error('ElevenLabs unavailable');
+          }
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          this.audioCache.set(cacheKey, url);
+          this.playAudioUrl(url, finish, () => this.speakBrowser(next.text, finish));
+        })
+        .catch(() => {
+          this.speakBrowser(next.text, finish);
+        });
+      return;
+    }
+
+    this.speakBrowser(next.text, finish);
+  }
+
+  private playAudioUrl(url: string, onDone: () => void, onFallback: () => void): void {
+    try {
+      const audio = new Audio(url);
+      this.currentAudio = audio;
+      audio.onended = () => {
+        this.currentAudio = null;
+        onDone();
+      };
+      audio.onerror = () => {
+        this.currentAudio = null;
+        onFallback();
+      };
+      audio.play().catch(() => {
+        this.currentAudio = null;
+        onFallback();
+      });
+    } catch {
+      onFallback();
+    }
+  }
+
+  private speakBrowser(text: string, finish: () => void): void {
     try {
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
 
-      const utterance = new SpeechSynthesisUtterance(next.text);
+      const utterance = new SpeechSynthesisUtterance(text);
       const langTag = this.getLangTag();
       utterance.lang = langTag;
       const voice = this.pickVoice(langTag);
@@ -169,17 +234,10 @@ class VoiceCoachManager {
       utterance.rate = 0.98;
       utterance.pitch = 1.0;
 
-      const finish = () => {
-        this.clearWatchdog();
-        this.speaking = false;
-        this.pump();
-      };
-
       utterance.onend = finish;
       utterance.onerror = finish;
 
-      // Guard against browsers that occasionally drop speechSynthesis onend events
-      const maxMs = Math.max(5000, next.text.length * 110);
+      const maxMs = Math.max(5000, text.length * 110);
       this.watchdogId = setTimeout(finish, maxMs);
 
       window.speechSynthesis.speak(utterance);
@@ -211,6 +269,14 @@ class VoiceCoachManager {
     this.clearWatchdog();
     this.queue = [];
     this.speaking = false;
+    if (this.currentAudio) {
+      try {
+        this.currentAudio.pause();
+        this.currentAudio = null;
+      } catch {
+        // Ignore
+      }
+    }
     if (this.isSupported()) {
       try {
         window.speechSynthesis.cancel();

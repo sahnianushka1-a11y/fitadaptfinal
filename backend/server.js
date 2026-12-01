@@ -14,7 +14,25 @@ const app = express();
 const PORT = process.env.PORT || 8787;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "64kb" }));
+
+// Simple per-IP rate limiter for /api/* routes (60 req/min)
+const rateBuckets = new Map();
+app.use("/api", (req, res, next) => {
+  const ip = req.ip || "local";
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip) || { count: 0, resetAt: now + 60000 };
+  if (now > bucket.resetAt) {
+    bucket.count = 0;
+    bucket.resetAt = now + 60000;
+  }
+  bucket.count += 1;
+  rateBuckets.set(ip, bucket);
+  if (bucket.count > 60) {
+    return res.status(429).json({ error: "Too many requests. Please slow down and try again." });
+  }
+  return next();
+});
 
 app.get("/health", (req, res) => {
   const providers = getProviderStatus();

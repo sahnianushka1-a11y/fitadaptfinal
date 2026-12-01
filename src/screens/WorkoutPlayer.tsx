@@ -28,7 +28,7 @@ import {
 import { useApp } from '@/context/AppContext';
 import { Card, ProgressBar, EmptyState } from '@/components/ui';
 import type { CoachLanguage, Exercise, GeneratedWorkout, NormalizedExercise } from '@/types';
-import { normalizeExercise } from '@/lib/exerciseNormalizer';
+import { buildUniversalExerciseDefinition, type UniversalExerciseDefinition } from '@/lib/exerciseIntelligence';
 import { usePoseAnalysis } from '@/hooks/usePoseAnalysis';
 import { getPoseRule } from '@/lib/poseRules';
 import { PoseOverlay } from '@/components/PoseOverlay';
@@ -70,12 +70,17 @@ export function WorkoutPlayer({
     setOverrideExercises(null);
   }, [workout]);
 
-  const exercises: NormalizedExercise[] = useMemo(
+  const universalDefs: UniversalExerciseDefinition[] = useMemo(
     () =>
       (overrideExercises ?? workout?.exercises ?? []).map((ex, idx) =>
-        normalizeExercise(ex as unknown as Record<string, unknown>, idx)
+        buildUniversalExerciseDefinition(ex as unknown as Record<string, unknown>, idx)
       ),
     [overrideExercises, workout]
+  );
+
+  const exercises: NormalizedExercise[] = useMemo(
+    () => universalDefs.map((d) => d.normalized),
+    [universalDefs]
   );
 
   const [phase, setPhase] = useState<
@@ -109,6 +114,7 @@ export function WorkoutPlayer({
   const mountedRef = useRef(true);
 
   const current = exercises[currentIdx];
+  const currentDef = universalDefs[currentIdx];
   const poseRule = getPoseRule(current?.poseRuleKey);
   const coachPersonality = onboarding?.coachPersonality ?? 'Supportive bestie';
 
@@ -716,6 +722,11 @@ export function WorkoutPlayer({
                         {current.name}
                       </h2>
                       <div className="mt-1.5 flex flex-wrap gap-2">
+                        {currentDef && (
+                          <span className="chip bg-cyan-500/15 text-cyan-300">
+                            {currentDef.category}
+                          </span>
+                        )}
                         <span className="chip bg-lime-400/10 text-lime-300">
                           Set {currentSet}/{current.sets} · {current.reps}
                         </span>
@@ -919,11 +930,66 @@ export function WorkoutPlayer({
                 </div>
               )}
 
+              {/* 5 SEPARATE HONEST SYSTEM STATUSES */}
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-medium">
+                <span
+                  className={`rounded-full px-2 py-0.5 ${
+                    currentDef?.animationSource !== 'unsupported'
+                      ? 'bg-lime-400/15 text-lime-300'
+                      : 'bg-white/10 text-white/50'
+                  }`}
+                >
+                  {currentDef?.animationSource !== 'unsupported' ? 'Demo Ready' : 'Text Guide'}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 ${
+                    cameraOn ? 'bg-lime-400/15 text-lime-300' : 'bg-white/10 text-white/50'
+                  }`}
+                >
+                  {cameraOn ? 'Camera Ready' : 'Camera Off'}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 ${
+                    trackingStatus === 'tracking'
+                      ? 'bg-cyan-400/15 text-cyan-300'
+                      : trackingStatus === 'framing'
+                      ? 'bg-amber-400/15 text-amber-300'
+                      : 'bg-white/10 text-white/50'
+                  }`}
+                >
+                  {trackingStatus === 'tracking'
+                    ? 'Pose Detected'
+                    : trackingStatus === 'framing'
+                    ? 'Adjust Framing'
+                    : 'No Pose'}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 ${
+                    poseRule ? 'bg-cyan-400/15 text-cyan-300' : 'bg-amber-400/15 text-amber-300'
+                  }`}
+                >
+                  {poseRule ? 'Tracking Supported' : 'Limited Tracking'}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 ${
+                    phase === 'active'
+                      ? 'bg-violet-400/20 text-violet-200'
+                      : 'bg-white/10 text-white/50'
+                  }`}
+                >
+                  {phase === 'active' ? 'Coach Active' : 'Coach Standby'}
+                </span>
+              </div>
+
               {/* LIVE METRICS */}
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl border border-white/5 bg-white/[0.03] p-2.5">
                   <p className="text-[10px] uppercase tracking-wider text-white/40">
-                    {poseRule?.mode === 'hold' ? 'Hold' : 'Reps'}
+                    {currentDef?.repCountingStrategy === 'transitions'
+                      ? 'Transitions'
+                      : poseRule?.mode === 'hold'
+                      ? 'Hold'
+                      : 'Reps'}
                   </p>
                   <p className="mt-0.5 font-display text-lg font-bold text-lime-300">
                     {poseRule

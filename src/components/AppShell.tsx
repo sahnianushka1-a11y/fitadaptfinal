@@ -1,7 +1,6 @@
-<<<<<<< HEAD
-
 import {
   Home,
+  Calendar,
   CalendarDays,
   Dumbbell,
   TrendingUp,
@@ -9,10 +8,6 @@ import {
   Dumbbell as Logo,
   Leaf,
 } from 'lucide-react';
-
-=======
-import { Home, Calendar, CalendarDays, Dumbbell, TrendingUp, User, Dumbbell as Logo } from 'lucide-react';
->>>>>>> 2b14c32 (done)
 import type { Tab } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { levelInfo } from '@/lib/storage';

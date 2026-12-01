@@ -598,6 +598,143 @@ const standingstretch: PoseRule = {
     };
   },
 };
+const catcow: PoseRule = {
+  id: 'catcow',
+  displayName: 'Cat-Cow',
+  mode: 'rep',
+  cameraOrientation: 'side',
+  minVisibility: 0.45,
+  requiredEitherSide: [
+    [11, 15, 23, 25],
+    [12, 16, 24, 26],
+  ],
+  framingHint: 'Place the camera low to your side so your shoulders, wrists, hips, and knees are visible.',
+  analyze: (lm) => {
+    const s = bestSide(lm, LM.hip);
+    const torsoCurve = lm[LM.sh[s]].y - lm[LM.hip[s]].y;
+    const earDrop = lm[LM.ear[s]].y - lm[LM.sh[s]].y;
+    const isCat = earDrop > 0.015 || torsoCurve < -0.02;
+    const isCow = earDrop < -0.035;
+
+    const phase: MovementPhaseState = isCat ? 'peak' : isCow ? 'start' : 'neutral';
+    const phaseLabel = isCat ? 'Cat (Flexion)' : isCow ? 'Cow (Extension)' : 'Tabletop';
+
+    return {
+      metric: Math.round(earDrop * 1000) / 10,
+      phase,
+      phaseLabel,
+      isGoodForm: true,
+    };
+  },
+};
+
+const downwarddog: PoseRule = {
+  id: 'downwarddog',
+  displayName: 'Downward Dog',
+  mode: 'hold',
+  cameraOrientation: 'side',
+  minVisibility: 0.45,
+  requiredEitherSide: [
+    [11, 15, 23, 27],
+    [12, 16, 24, 28],
+  ],
+  framingHint: 'Place the camera low to your side so your wrists, shoulders, hips, and ankles are visible.',
+  analyze: (lm) => {
+    const s = bestSide(lm, LM.hip);
+    const hipAboveShoulder = lm[LM.hip[s]].y < lm[LM.sh[s]].y - 0.06;
+    const hipAboveAnkle = lm[LM.hip[s]].y < lm[LM.an[s]].y - 0.12;
+    const hipAngle = calcAngle(lm[LM.sh[s]], lm[LM.hip[s]], lm[LM.an[s]]);
+
+    let issue: string | undefined;
+    let issueSeverity: IssueSeverity | undefined;
+    if (!hipAboveShoulder || !hipAboveAnkle) {
+      issue = 'Press your hips up and back into an inverted V.';
+      issueSeverity = 'setup';
+    } else if (hipAngle > 125) {
+      issue = 'Lift your hips higher to lengthen your spine.';
+      issueSeverity = 'form';
+    }
+
+    const inHold = hipAboveShoulder && hipAboveAnkle && hipAngle <= 125;
+    return {
+      metric: hipAngle,
+      phase: inHold ? 'hold' : 'neutral',
+      phaseLabel: inHold ? 'Inverted V Hold' : 'Adjusting',
+      issue,
+      issueSeverity,
+      isGoodForm: inHold,
+    };
+  },
+};
+
+const childspose: PoseRule = {
+  id: 'childspose',
+  displayName: "Child's Pose",
+  mode: 'hold',
+  cameraOrientation: 'side',
+  minVisibility: 0.45,
+  requiredEitherSide: [
+    [11, 23, 25, 27],
+    [12, 24, 26, 28],
+  ],
+  framingHint: 'Place the camera low to your side at floor level.',
+  analyze: (lm) => {
+    const s = bestSide(lm, LM.hip);
+    const hipToAnkleDist = Math.hypot(
+      lm[LM.hip[s]].x - lm[LM.an[s]].x,
+      lm[LM.hip[s]].y - lm[LM.an[s]].y
+    );
+    const torsoLow = lm[LM.sh[s]].y > lm[LM.hip[s]].y - 0.08;
+
+    let issue: string | undefined;
+    let issueSeverity: IssueSeverity | undefined;
+    if (!torsoLow || hipToAnkleDist > 0.35) {
+      issue = 'Sink your hips gently back toward your heels.';
+      issueSeverity = 'form';
+    }
+
+    const inHold = torsoLow && hipToAnkleDist <= 0.35;
+    return {
+      metric: Math.round(hipToAnkleDist * 100),
+      phase: inHold ? 'hold' : 'neutral',
+      phaseLabel: inHold ? 'Restorative Hold' : 'Settling In',
+      issue,
+      issueSeverity,
+      isGoodForm: inHold,
+    };
+  },
+};
+
+const birddog: PoseRule = {
+  id: 'birddog',
+  displayName: 'Bird Dog',
+  mode: 'rep',
+  cameraOrientation: 'side',
+  minVisibility: 0.45,
+  requiredEitherSide: [
+    [11, 15, 23, 27],
+    [12, 16, 24, 28],
+  ],
+  framingHint: 'Place the camera low to your side so your extended arm and leg stay in frame.',
+  analyze: (lm) => {
+    const s = bestSide(lm, LM.hip);
+    const wristExtended = Math.abs(lm[LM.wr[s]].y - lm[LM.sh[s]].y) < 0.14;
+    const ankleExtended = Math.abs(lm[LM.an[s]].y - lm[LM.hip[s]].y) < 0.14;
+
+    const phase: MovementPhaseState =
+      wristExtended && ankleExtended ? 'peak' : !wristExtended && !ankleExtended ? 'start' : 'neutral';
+    const phaseLabel =
+      phase === 'peak' ? 'Extended Balance' : phase === 'start' ? 'Tabletop' : 'Moving';
+
+    return {
+      metric: Math.round(Math.abs(lm[LM.an[s]].y - lm[LM.hip[s]].y) * 100),
+      phase,
+      phaseLabel,
+      isGoodForm: true,
+    };
+  },
+};
+
 const RULES: Record<string, PoseRule> = {
   squat,
   pushup,
@@ -615,6 +752,10 @@ const RULES: Record<string, PoseRule> = {
   calfraise,
   necktilt,
   standingstretch,
+  catcow,
+  downwarddog,
+  childspose,
+  birddog,
 };
 
 export const getPoseRule = (key: string | null | undefined): PoseRule | null => {

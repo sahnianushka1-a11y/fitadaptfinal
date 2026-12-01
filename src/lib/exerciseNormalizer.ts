@@ -500,16 +500,323 @@ const TEMPLATES: Record<string, ExerciseTemplate> = {
     commonMistakes: ['Bouncing', 'Holding breath'],
     coachingCues: ['Breathe deeply.', 'Move within a comfortable range.'],
     supportedPoseChecks: [
-     'Overhead arm reach detection',
-     'Arm symmetry check',
-     'Standing posture tracking',
-     'Repetition counting',
-     ],
+      'Overhead arm reach detection',
+      'Arm symmetry check',
+      'Standing posture tracking',
+      'Repetition counting',
+    ],
+  },
+  catcow: {
+    animationKey: 'catcow',
+    poseRuleKey: 'catcow',
+    movementCategory: 'mobility',
+    bodyOrientation: 'floor-side',
+    startingPosition: 'Begin on hands and knees in a neutral tabletop position.',
+    movementDirection: 'Alternate smoothly between spine flexion (Cat) and gentle extension (Cow).',
+    movementTempo: 'Slow breath-synced flow',
+    movementPhases: [
+      { name: 'Tabletop', cue: 'Wrists under shoulders, knees under hips.' },
+      { name: 'Cat (Flexion)', cue: 'Exhale and round your spine gently toward the ceiling.' },
+      { name: 'Cow (Extension)', cue: 'Inhale, soften belly, and lift your chest gently.' },
+    ],
+    targetJoints: ['spine', 'shoulders', 'hips'],
+    targetJointAngles: { spineCurve: 'Gentle flexion/extension' },
+    alignmentRequirements: ['Keep elbows soft, not locked.', 'Move smoothly with your breath.'],
+    safetyInstructions: 'Keep neck relaxed and avoid forcing extreme lower-back arching.',
+    cameraPositionInstructions: 'Place camera low to your side at floor level, 5-7 feet away.',
+    setupInstructions: 'Use a yoga mat on hands and knees.',
+    commonMistakes: ['Rushing transitions', 'Shrugging shoulders toward ears'],
+    coachingCues: ['Flow smoothly with your breath.', 'Round gently on exhale.'],
+    supportedPoseChecks: ['Spine flexion/extension phase', 'Transition counting'],
+  },
+  catpose: {
+    animationKey: 'catpose',
+    poseRuleKey: 'catcow',
+    movementCategory: 'mobility',
+    bodyOrientation: 'floor-side',
+    isHold: true,
+    startingPosition: 'Begin on hands and knees in tabletop.',
+    movementDirection: 'Round your spine upward into Cat Pose and hold while breathing.',
+    movementTempo: 'Slow mindful hold',
+    movementPhases: [
+      { name: 'Tabletop', cue: 'Hands under shoulders, knees under hips.' },
+      { name: 'Cat Flexion', cue: 'Exhale and round upper back gently.' },
+    ],
+    targetJoints: ['spine', 'shoulders'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Keep shoulders relaxed away from ears.'],
+    safetyInstructions: 'Avoid straining your neck.',
+    cameraPositionInstructions: 'Place camera low to your side at floor level.',
+    setupInstructions: 'Use a mat on hands and knees.',
+    commonMistakes: ['Holding breath', 'Locking elbows'],
+    coachingCues: ['Breathe into your upper back.', 'Keep elbows soft.'],
+    supportedPoseChecks: ['Cat flexion posture', 'Hold duration'],
+  },
+  cowpose: {
+    animationKey: 'cowpose',
+    poseRuleKey: 'catcow',
+    movementCategory: 'mobility',
+    bodyOrientation: 'floor-side',
+    isHold: true,
+    startingPosition: 'Begin on hands and knees in tabletop.',
+    movementDirection: 'Gently lift chest and tailbone into Cow Pose.',
+    movementTempo: 'Slow mindful hold',
+    movementPhases: [
+      { name: 'Tabletop', cue: 'Hands under shoulders, knees under hips.' },
+      { name: 'Cow Extension', cue: 'Inhale and lift chest gently.' },
+    ],
+    targetJoints: ['spine', 'shoulders'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Avoid pinching your lower back.'],
+    safetyInstructions: 'Keep extension gentle and pain-free.',
+    cameraPositionInstructions: 'Place camera low to your side at floor level.',
+    setupInstructions: 'Use a mat on hands and knees.',
+    commonMistakes: ['Over-arching lower back', 'Looking too far up'],
+    coachingCues: ['Lift your chest gently.', 'Keep neck long.'],
+    supportedPoseChecks: ['Cow extension posture', 'Hold duration'],
+  },
+  downwarddog: {
+    animationKey: 'downwarddog',
+    poseRuleKey: 'downwarddog',
+    movementCategory: 'mobility',
+    bodyOrientation: 'floor-side',
+    isHold: true,
+    startingPosition: 'From hands and knees, press hips up and back into an inverted V.',
+    movementDirection: 'Isometric hold — lengthen spine and press evenly through palms.',
+    movementTempo: 'Steady breathing hold',
+    movementPhases: [
+      { name: 'Inverted V Hold', cue: 'Press hips high, bend knees slightly if needed.' },
+    ],
+    targetJoints: ['shoulders', 'spine', 'hips', 'hamstrings'],
+    targetJointAngles: { hipPike: '75°-105°' },
+    alignmentRequirements: ['Keep spine long rather than forcing heels down.'],
+    safetyInstructions: 'Bend knees generously if hamstrings or lower back feel tight.',
+    cameraPositionInstructions: 'Place camera low to your side, 6-8 feet away.',
+    setupInstructions: 'Spread fingers wide on a non-slip mat.',
+    commonMistakes: ['Rounding upper back', 'Shrugging shoulders'],
+    coachingCues: ['Lengthen your spine.', 'Soften your knees if needed.'],
+    supportedPoseChecks: ['Inverted-V hip elevation', 'Hold duration tracking'],
+  },
+  childspose: {
+    animationKey: 'childspose',
+    poseRuleKey: 'childspose',
+    movementCategory: 'mobility',
+    bodyOrientation: 'floor-side',
+    isHold: true,
+    startingPosition: 'Kneel on the mat, sit hips back toward heels, and reach arms forward.',
+    movementDirection: 'Restorative floor hold with slow deep breathing.',
+    movementTempo: 'Slow restorative breathing',
+    movementPhases: [
+      { name: 'Restorative Hold', cue: 'Sink hips toward heels and relax your forehead.' },
+    ],
+    targetJoints: ['hips', 'shoulders', 'spine'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Keep shoulders relaxed and breathing slow.'],
+    safetyInstructions: 'Place a cushion under hips or knees if knee flexion feels uncomfortable.',
+    cameraPositionInstructions: 'Place camera low to your side, 5-7 feet away.',
+    setupInstructions: 'Kneel comfortably on a yoga mat.',
+    commonMistakes: ['Tensing shoulders', 'Holding breath'],
+    coachingCues: ['Relax your hips toward your heels.', 'Breathe deeply.'],
+    supportedPoseChecks: ['Hip-to-heel fold', 'Hold duration tracking'],
+  },
+  birddog: {
+    animationKey: 'birddog',
+    poseRuleKey: 'birddog',
+    movementCategory: 'balance',
+    bodyOrientation: 'floor-side',
+    startingPosition: 'Start on hands and knees with core braced and spine neutral.',
+    movementDirection: 'Extend opposite arm and leg straight out, pause, then return smoothly.',
+    movementTempo: '2-2-2 controlled balance',
+    movementPhases: [
+      { name: 'Tabletop', cue: 'Brace core, keep hips level.' },
+      { name: 'Extend & Balance', cue: 'Reach opposite arm and leg without arching back.' },
+      { name: 'Return', cue: 'Lower smoothly and switch sides.' },
+    ],
+    targetJoints: ['core', 'shoulders', 'hips'],
+    targetJointAngles: { bodyLine: '160°-180°' },
+    alignmentRequirements: ['Keep hips level without twisting.', 'Avoid arching your lower back.'],
+    safetyInstructions: 'Lift arm or leg lower if you feel lower-back strain.',
+    cameraPositionInstructions: 'Place camera low to your side, 6-8 feet away.',
+    setupInstructions: 'Kneel on a mat with wrists under shoulders.',
+    commonMistakes: ['Arching lower back', 'Rotating hips open', 'Rushing'],
+    coachingCues: ['Keep your spine neutral.', 'Reach long, not high.'],
+    supportedPoseChecks: ['Torso stability', 'Limb extension'],
+  },
+  hiphinge: {
+    animationKey: 'hiphinge',
+    poseRuleKey: null,
+    movementCategory: 'hinge',
+    bodyOrientation: 'side',
+    startingPosition: 'Stand tall with feet hip-width apart and knees softly bent.',
+    movementDirection: 'Push hips straight back while keeping your spine flat, then stand tall.',
+    movementTempo: '2-1-1',
+    movementPhases: [
+      { name: 'Standing', cue: 'Brace core, soften knees.' },
+      { name: 'Hinge Back', cue: 'Push hips back with a flat back.' },
+      { name: 'Stand Tall', cue: 'Squeeze glutes to return.' },
+    ],
+    targetJoints: ['hips', 'hamstrings', 'spine'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Keep spine flat and chest proud.'],
+    safetyInstructions: 'Stop before your lower back rounds.',
+    cameraPositionInstructions: 'Stand sideways to the camera, 6-8 feet away.',
+    setupInstructions: 'Stand with feet hip-width apart.',
+    commonMistakes: ['Rounding the lower back', 'Squatting instead of hinging'],
+    coachingCues: ['Push your hips back.', 'Keep your back flat.'],
+    supportedPoseChecks: [],
+  },
+  sidebend: {
+    animationKey: 'sidebend',
+    poseRuleKey: null,
+    movementCategory: 'mobility',
+    bodyOrientation: 'front',
+    isHold: true,
+    startingPosition: 'Stand tall with feet hip-width apart.',
+    movementDirection: 'Reach one arm overhead and bend gently to the opposite side.',
+    movementTempo: 'Slow mindful breathing',
+    movementPhases: [
+      { name: 'Center', cue: 'Stand tall, ribs stacked over hips.' },
+      { name: 'Side Reach', cue: 'Lengthen and bend gently to the side.' },
+    ],
+    targetJoints: ['spine', 'shoulders'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Avoid leaning forward or twisting.'],
+    safetyInstructions: 'Move gently within a pain-free range.',
+    cameraPositionInstructions: 'Face the camera straight on, 5-7 feet away.',
+    setupInstructions: 'Stand comfortably with space overhead.',
+    commonMistakes: ['Collapsing chest forward'],
+    coachingCues: ['Lengthen up before bending.', 'Breathe steadily.'],
+    supportedPoseChecks: [],
+  },
+  armcircles: {
+    animationKey: 'armcircles',
+    poseRuleKey: null,
+    movementCategory: 'mobility',
+    bodyOrientation: 'front',
+    startingPosition: 'Stand tall with arms extended out to shoulder height.',
+    movementDirection: 'Draw smooth controlled circles with both arms.',
+    movementTempo: 'Smooth continuous flow',
+    movementPhases: [
+      { name: 'T-Position', cue: 'Arms out at shoulder height.' },
+      { name: 'Circle', cue: 'Draw smooth circles without shrugging.' },
+    ],
+    targetJoints: ['shoulders'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Keep shoulders relaxed away from ears.'],
+    safetyInstructions: 'Use smaller circles if shoulders feel tight.',
+    cameraPositionInstructions: 'Face the camera 5-7 feet away.',
+    setupInstructions: 'Clear space to your sides.',
+    commonMistakes: ['Shrugging shoulders', 'Arching lower back'],
+    coachingCues: ['Keep shoulders down.', 'Move smoothly.'],
+    supportedPoseChecks: [],
+  },
+  shoulderstretch: {
+    animationKey: 'shoulderstretch',
+    poseRuleKey: null,
+    movementCategory: 'mobility',
+    bodyOrientation: 'front',
+    isHold: true,
+    startingPosition: 'Stand tall with shoulders relaxed.',
+    movementDirection: 'Gently draw one arm across your chest and hold.',
+    movementTempo: 'Slow mindful hold',
+    movementPhases: [
+      { name: 'Cross-Body Hold', cue: 'Keep shoulder relaxed and breathe slowly.' },
+    ],
+    targetJoints: ['shoulders'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Do not press directly on the elbow joint.'],
+    safetyInstructions: 'Stretch to gentle tension, never pain.',
+    cameraPositionInstructions: 'Face the camera 5-6 feet away.',
+    setupInstructions: 'Stand comfortably.',
+    commonMistakes: ['Hunching shoulder upward'],
+    coachingCues: ['Relax your shoulder down.', 'Breathe slowly.'],
+    supportedPoseChecks: [],
+  },
+  cobrapose: {
+    animationKey: 'cobrapose',
+    poseRuleKey: null,
+    movementCategory: 'mobility',
+    bodyOrientation: 'floor-side',
+    isHold: true,
+    startingPosition: 'Lie face down on a mat with palms under shoulders.',
+    movementDirection: 'Gently lift your chest off the mat while keeping hips grounded.',
+    movementTempo: 'Slow breath-led lift',
+    movementPhases: [
+      { name: 'Prone Setup', cue: 'Palms under shoulders, elbows tucked.' },
+      { name: 'Cobra Lift', cue: 'Lift chest gently without pinching lower back.' },
+    ],
+    targetJoints: ['spine', 'shoulders'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Keep shoulders away from ears.'],
+    safetyInstructions: 'Stay low (baby cobra) if your lower back feels compressed.',
+    cameraPositionInstructions: 'Place camera low to your side at floor level.',
+    setupInstructions: 'Lie on a yoga mat.',
+    commonMistakes: ['Locking elbows aggressively', 'Shrugging shoulders'],
+    coachingCues: ['Lift gently with your upper back.', 'Keep elbows soft.'],
+    supportedPoseChecks: [],
+  },
+  hipmobility: {
+    animationKey: 'hipmobility',
+    poseRuleKey: null,
+    movementCategory: 'mobility',
+    bodyOrientation: 'front',
+    startingPosition: 'Stand tall with hands on hips or lightly holding a wall for balance.',
+    movementDirection: 'Lift one knee, open the hip outward in a smooth circle, and return.',
+    movementTempo: 'Slow controlled circles',
+    movementPhases: [
+      { name: 'Open Hip', cue: 'Lift knee and rotate hip smoothly outward.' },
+    ],
+    targetJoints: ['hips'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Keep torso tall and avoid twisting your lower back.'],
+    safetyInstructions: 'Hold a wall or chair for balance if needed.',
+    cameraPositionInstructions: 'Face the camera 6-7 feet away.',
+    setupInstructions: 'Stand with room around you.',
+    commonMistakes: ['Twisting torso', 'Rushing'],
+    coachingCues: ['Keep your torso tall.', 'Move smoothly through the hip.'],
+    supportedPoseChecks: [],
+  },
+  forwardfold: {
+    animationKey: 'forwardfold',
+    poseRuleKey: null,
+    movementCategory: 'mobility',
+    bodyOrientation: 'side',
+    isHold: true,
+    startingPosition: 'Stand tall with feet hip-width apart and knees slightly soft.',
+    movementDirection: 'Hinge at the hips and fold gently forward.',
+    movementTempo: 'Slow restorative hold',
+    movementPhases: [
+      { name: 'Fold', cue: 'Soften knees and relax your neck.' },
+    ],
+    targetJoints: ['hamstrings', 'spine', 'hips'],
+    targetJointAngles: {},
+    alignmentRequirements: ['Hinge from the hips rather than forcing straight knees.'],
+    safetyInstructions: 'Bend knees generously if hamstrings or lower back feel tight.',
+    cameraPositionInstructions: 'Place camera to your side, 6-7 feet away.',
+    setupInstructions: 'Stand comfortably.',
+    commonMistakes: ['Locking knees', 'Bouncing'],
+    coachingCues: ['Soften your knees.', 'Breathe into your hamstrings.'],
+    supportedPoseChecks: [],
   },
 };
 
-export function resolveExerciseTemplateKey(name: string): string | null {
+export function resolveExerciseTemplateKey(name: string, instructions = ''): string | null {
   const n = name.toLowerCase().replace(/[-_]/g, ' ').trim();
+  const desc = `${n} ${instructions.toLowerCase()}`;
+
+  if (n.includes('cat cow') || n.includes('cat/cow') || (n.includes('cat') && n.includes('cow'))) return 'catcow';
+  if (n.includes('cat pose') || n.includes('marjaryasana')) return 'catpose';
+  if (n.includes('cow pose') || n.includes('bitilasana')) return 'cowpose';
+  if (n.includes('downward dog') || n.includes('adho mukha')) return 'downwarddog';
+  if ((n.includes('child') && n.includes('pose')) || n.includes('balasana')) return 'childspose';
+  if (n.includes('bird dog')) return 'birddog';
+  if (n.includes('hip hinge') || n.includes('good morning') || n.includes('romanian deadlift')) return 'hiphinge';
+  if (n.includes('side bend') || n.includes('lateral stretch')) return 'sidebend';
+  if (n.includes('arm circle')) return 'armcircles';
+  if (n.includes('shoulder stretch') || n.includes('triceps stretch') || n.includes('tricep stretch')) return 'shoulderstretch';
+  if (n.includes('cobra') || n.includes('bhujangasana')) return 'cobrapose';
+  if (n.includes('hip mobility') || n.includes('hip rotation') || n.includes('hip circle') || n.includes('world')) return 'hipmobility';
+  if (n.includes('forward fold') || n.includes('hamstring stretch') || n.includes('toe touch')) return 'forwardfold';
 
   if (n.includes('side plank')) return 'sideplank';
   if (n.includes('plank')) return 'plank';
@@ -530,6 +837,12 @@ export function resolveExerciseTemplateKey(name: string): string | null {
   if (n.includes('leg raise') || n.includes('leg lift')) return 'legraise';
   if (n.includes('neck')) return 'necktilt';
   if (n.includes('stretch') || n.includes('mobility') || n.includes('cool down') || n.includes('cooldown')) return 'stretch';
+
+  if ((desc.includes('hands and knees') || desc.includes('tabletop') || desc.includes('all fours')) && (desc.includes('round') || desc.includes('arch'))) return 'catcow';
+  if ((desc.includes('hands and knees') || desc.includes('all fours')) && desc.includes('opposite arm')) return 'birddog';
+  if (desc.includes('hinge') || desc.includes('hamstring')) return 'hiphinge';
+  if (desc.includes('side bend') || desc.includes('oblique')) return 'sidebend';
+  if (desc.includes('overhead') || desc.includes('reach arms') || desc.includes('yoga')) return 'stretch';
 
   return null;
 }
@@ -608,7 +921,10 @@ export function normalizeExercise(raw: Partial<Exercise> & Record<string, unknow
     (typeof raw.name === 'string' && raw.name.trim()) ||
     `Exercise ${index + 1}`;
 
-  const templateKey = resolveExerciseTemplateKey(name);
+  const templateKey = resolveExerciseTemplateKey(
+    name,
+    typeof raw.instructions === 'string' ? raw.instructions : ''
+  );
   const tpl = templateKey ? TEMPLATES[templateKey] : null;
 
   const sets = Math.max(1, Math.min(10, Number(raw.sets) || 2));

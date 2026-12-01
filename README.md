@@ -85,10 +85,14 @@ Create a `.env` file inside the `backend` folder:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
+OPENAI_API_KEY=optional_openai_api_key
+GROQ_API_KEY=optional_groq_api_key
+ELEVENLABS_API_KEY=optional_elevenlabs_api_key
 PORT=8787
 ```
 
-Do not upload your API key or `.env` file to GitHub.
+Optional model overrides: `GEMINI_MODEL`, `OPENAI_MODEL`, `GROQ_MODEL`, `ELEVENLABS_VOICE_ID`.
+All AI keys are backend-only. Do not upload `.env` files to GitHub.
 
 ### 5. Install backend dependencies
 
@@ -100,7 +104,7 @@ npm install
 ### 6. Start the backend
 
 ```bash
-npm run dev
+node server.js
 ```
 
 ### 7. Start the frontend
@@ -115,10 +119,9 @@ Open the local URL displayed by Vite in your browser.
 
 ## 🔐 Privacy & Security
 
-- API keys are stored in environment variables.
-- The `.env` file should remain excluded from version control.
-- The live camera preview requires browser camera permission.
-- FITADAPT currently provides exercise demonstrations and camera preview; automated pose-based form correction is not implemented.
+- API keys are stored in `backend/.env` and never exposed to the frontend.
+- Real-time MediaPipe pose detection runs locally in your browser; raw webcam video is never uploaded to external AI APIs.
+- Voice coaching uses ElevenLabs when configured on the backend and falls back seamlessly to browser `SpeechSynthesis`.
 
 ## 🌱 Future Improvements
 

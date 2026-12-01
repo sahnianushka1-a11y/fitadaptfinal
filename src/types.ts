@@ -219,16 +219,14 @@ export interface Progress {
 
 export type Level = 'Rookie' | 'Consistent Human' | 'Main Character' | 'Beast Mode';
 
-<<<<<<< HEAD
 export type Tab =
   | 'home'
+  | 'calendar'
   | 'plan'
   | 'workouts'
   | 'yoga'
   | 'progress'
   | 'profile';
-=======
-export type Tab = 'home' | 'calendar' | 'plan' | 'workouts' | 'progress' | 'profile';
 
 export type LifeMode =
   | 'normal'
@@ -320,7 +318,6 @@ export interface AppNotification {
   read: boolean;
   lifeMode?: LifeMode;
 }
->>>>>>> 2b14c32 (done)
 
 export interface AppState {
   profile: UserProfile | null;

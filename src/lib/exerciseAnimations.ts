@@ -747,6 +747,308 @@ const STRETCH_REACH = frontPose({
   anR: [0.54, 0.84],
 });
 
+// All-fours / Yoga / Mobility poses
+const ALL_FOURS_CAT = sidePose({
+  head: [0.73, 0.64],
+  neck: [0.69, 0.57],
+  sh: [0.66, 0.56],
+  el: [0.67, 0.70],
+  wr: [0.68, 0.84],
+  ha: [0.72, 0.85],
+  hip: [0.39, 0.56],
+  kn: [0.39, 0.82],
+  an: [0.22, 0.83],
+  ft: [0.19, 0.85],
+});
+
+const ALL_FOURS_COW = sidePose({
+  head: [0.74, 0.50],
+  neck: [0.69, 0.56],
+  sh: [0.66, 0.60],
+  el: [0.67, 0.72],
+  wr: [0.68, 0.84],
+  ha: [0.72, 0.85],
+  hip: [0.39, 0.59],
+  kn: [0.39, 0.82],
+  an: [0.22, 0.83],
+  ft: [0.19, 0.85],
+});
+
+const DOWNWARD_DOG_A = sidePose({
+  head: [0.60, 0.62],
+  neck: [0.58, 0.57],
+  sh: [0.56, 0.55],
+  el: [0.63, 0.69],
+  wr: [0.70, 0.84],
+  ha: [0.74, 0.85],
+  hip: [0.42, 0.34],
+  kn: [0.31, 0.59],
+  an: [0.22, 0.84],
+  ft: [0.27, 0.85],
+});
+
+const DOWNWARD_DOG_B = sidePose({
+  head: [0.60, 0.63],
+  neck: [0.58, 0.58],
+  sh: [0.56, 0.56],
+  el: [0.63, 0.70],
+  wr: [0.70, 0.84],
+  ha: [0.74, 0.85],
+  hip: [0.42, 0.32],
+  kn: [0.31, 0.58],
+  an: [0.22, 0.84],
+  ft: [0.27, 0.85],
+});
+
+const CHILDS_POSE_A = sidePose({
+  head: [0.60, 0.79],
+  neck: [0.55, 0.77],
+  sh: [0.51, 0.75],
+  el: [0.64, 0.81],
+  wr: [0.77, 0.83],
+  ha: [0.80, 0.84],
+  hip: [0.28, 0.73],
+  kn: [0.40, 0.83],
+  an: [0.23, 0.84],
+  ft: [0.20, 0.85],
+});
+
+const CHILDS_POSE_B = sidePose({
+  head: [0.60, 0.80],
+  neck: [0.55, 0.78],
+  sh: [0.51, 0.76],
+  el: [0.64, 0.815],
+  wr: [0.78, 0.83],
+  ha: [0.81, 0.84],
+  hip: [0.28, 0.74],
+  kn: [0.40, 0.83],
+  an: [0.23, 0.84],
+  ft: [0.20, 0.85],
+});
+
+const BIRD_DOG_NEUTRAL = sidePose({
+  head: [0.74, 0.54],
+  neck: [0.69, 0.57],
+  sh: [0.66, 0.59],
+  el: [0.67, 0.72],
+  wr: [0.68, 0.84],
+  ha: [0.72, 0.85],
+  hip: [0.40, 0.59],
+  kn: [0.40, 0.82],
+  an: [0.24, 0.83],
+  ft: [0.21, 0.85],
+});
+
+const BIRD_DOG_EXTEND = sidePose({
+  head: [0.74, 0.54],
+  neck: [0.69, 0.57],
+  sh: [0.66, 0.59],
+  el: [0.78, 0.57],
+  wr: [0.89, 0.56],
+  ha: [0.92, 0.56],
+  hip: [0.40, 0.59],
+  kn: [0.24, 0.60],
+  an: [0.10, 0.60],
+  ft: [0.08, 0.63],
+  elFar: [0.67, 0.72],
+  wrFar: [0.68, 0.84],
+  haFar: [0.72, 0.85],
+  knFar: [0.40, 0.82],
+  anFar: [0.24, 0.83],
+  ftFar: [0.21, 0.85],
+});
+
+const HIP_HINGE_DOWN = sidePose({
+  head: [0.67, 0.36],
+  neck: [0.62, 0.39],
+  sh: [0.59, 0.42],
+  el: [0.57, 0.56],
+  wr: [0.57, 0.68],
+  ha: [0.57, 0.71],
+  hip: [0.40, 0.50],
+  kn: [0.48, 0.67],
+  an: [0.48, 0.84],
+  ft: [0.54, 0.85],
+});
+
+const SIDE_BEND_LEFT = frontPose({
+  head: [0.43, 0.19],
+  neck: [0.46, 0.25],
+  shL: [0.41, 0.30],
+  shR: [0.56, 0.27],
+  elL: [0.38, 0.43],
+  elR: [0.52, 0.14],
+  wrL: [0.38, 0.54],
+  wrR: [0.44, 0.08],
+  hipL: [0.46, 0.50],
+  hipR: [0.54, 0.50],
+  knL: [0.46, 0.67],
+  knR: [0.54, 0.67],
+  anL: [0.46, 0.84],
+  anR: [0.54, 0.84],
+});
+
+const SIDE_BEND_RIGHT = frontPose({
+  head: [0.57, 0.19],
+  neck: [0.54, 0.25],
+  shL: [0.44, 0.27],
+  shR: [0.59, 0.30],
+  elL: [0.48, 0.14],
+  elR: [0.62, 0.43],
+  wrL: [0.56, 0.08],
+  wrR: [0.62, 0.54],
+  hipL: [0.46, 0.50],
+  hipR: [0.54, 0.50],
+  knL: [0.46, 0.67],
+  knR: [0.54, 0.67],
+  anL: [0.46, 0.84],
+  anR: [0.54, 0.84],
+});
+
+const ARMS_T_FRONT = frontPose({
+  head: [0.50, 0.17],
+  neck: [0.50, 0.24],
+  shL: [0.42, 0.28],
+  shR: [0.58, 0.28],
+  elL: [0.30, 0.28],
+  elR: [0.70, 0.28],
+  wrL: [0.19, 0.28],
+  wrR: [0.81, 0.28],
+  hipL: [0.46, 0.50],
+  hipR: [0.54, 0.50],
+  knL: [0.46, 0.67],
+  knR: [0.54, 0.67],
+  anL: [0.46, 0.84],
+  anR: [0.54, 0.84],
+});
+
+const ARMS_T_UP = frontPose({
+  head: [0.50, 0.17],
+  neck: [0.50, 0.24],
+  shL: [0.42, 0.28],
+  shR: [0.58, 0.28],
+  elL: [0.33, 0.19],
+  elR: [0.67, 0.19],
+  wrL: [0.25, 0.12],
+  wrR: [0.75, 0.12],
+  hipL: [0.46, 0.50],
+  hipR: [0.54, 0.50],
+  knL: [0.46, 0.67],
+  knR: [0.54, 0.67],
+  anL: [0.46, 0.84],
+  anR: [0.54, 0.84],
+});
+
+const ARMS_T_DOWN = frontPose({
+  head: [0.50, 0.17],
+  neck: [0.50, 0.24],
+  shL: [0.42, 0.28],
+  shR: [0.58, 0.28],
+  elL: [0.33, 0.37],
+  elR: [0.67, 0.37],
+  wrL: [0.25, 0.44],
+  wrR: [0.75, 0.44],
+  hipL: [0.46, 0.50],
+  hipR: [0.54, 0.50],
+  knL: [0.46, 0.67],
+  knR: [0.54, 0.67],
+  anL: [0.46, 0.84],
+  anR: [0.54, 0.84],
+});
+
+const SHOULDER_STRETCH_POSE = frontPose({
+  head: [0.50, 0.17],
+  neck: [0.50, 0.24],
+  shL: [0.42, 0.28],
+  shR: [0.58, 0.28],
+  elL: [0.53, 0.30],
+  elR: [0.55, 0.36],
+  wrL: [0.61, 0.29],
+  wrR: [0.51, 0.31],
+  hipL: [0.46, 0.50],
+  hipR: [0.54, 0.50],
+  knL: [0.46, 0.67],
+  knR: [0.54, 0.67],
+  anL: [0.46, 0.84],
+  anR: [0.54, 0.84],
+});
+
+const COBRA_DOWN = sidePose({
+  head: [0.76, 0.78],
+  neck: [0.71, 0.80],
+  sh: [0.66, 0.81],
+  el: [0.64, 0.83],
+  wr: [0.68, 0.84],
+  ha: [0.72, 0.85],
+  hip: [0.43, 0.82],
+  kn: [0.28, 0.83],
+  an: [0.14, 0.84],
+  ft: [0.10, 0.85],
+});
+
+const COBRA_UP = sidePose({
+  head: [0.74, 0.53],
+  neck: [0.70, 0.58],
+  sh: [0.66, 0.62],
+  el: [0.66, 0.73],
+  wr: [0.67, 0.84],
+  ha: [0.71, 0.85],
+  hip: [0.43, 0.82],
+  kn: [0.28, 0.83],
+  an: [0.14, 0.84],
+  ft: [0.10, 0.85],
+});
+
+const HIP_MOBILITY_LIFT = frontPose({
+  head: [0.50, 0.17],
+  neck: [0.50, 0.24],
+  shL: [0.42, 0.28],
+  shR: [0.58, 0.28],
+  elL: [0.36, 0.38],
+  elR: [0.64, 0.38],
+  wrL: [0.42, 0.47],
+  wrR: [0.58, 0.47],
+  hipL: [0.46, 0.50],
+  hipR: [0.54, 0.50],
+  knL: [0.34, 0.49],
+  knR: [0.54, 0.67],
+  anL: [0.38, 0.66],
+  anR: [0.54, 0.84],
+});
+
+const FORWARD_FOLD_POSE = sidePose({
+  head: [0.61, 0.64],
+  neck: [0.58, 0.58],
+  sh: [0.55, 0.55],
+  el: [0.54, 0.69],
+  wr: [0.53, 0.81],
+  ha: [0.54, 0.84],
+  hip: [0.44, 0.49],
+  kn: [0.47, 0.67],
+  an: [0.47, 0.84],
+  ft: [0.53, 0.85],
+});
+
+export const POSE_PRIMITIVES: Record<string, TrainerPose> = {
+  standing: STRETCH_REST,
+  arm_raise: STRETCH_REACH,
+  squat_bottom: SQUAT_DOWN,
+  hinge_bottom: HIP_HINGE_DOWN,
+  lunge_bottom: LUNGE_DOWN,
+  plank_hold: PLANK_HOLD_A,
+  pushup_bottom: PUSHUP_DOWN,
+  all_fours_neutral: BIRD_DOG_NEUTRAL,
+  cat_flexion: ALL_FOURS_CAT,
+  cow_extension: ALL_FOURS_COW,
+  downward_dog: DOWNWARD_DOG_A,
+  childs_pose: CHILDS_POSE_A,
+  bird_dog_extend: BIRD_DOG_EXTEND,
+  supine_bridge: BRIDGE_UP,
+  supine_rest: BRIDGE_DOWN,
+  side_bend_left: SIDE_BEND_LEFT,
+  side_bend_right: SIDE_BEND_RIGHT,
+};
+
 export const ANIMATION_REGISTRY: Record<string, ExerciseAnimationSpec> = {
   squat: {
     key: 'squat',
@@ -984,9 +1286,177 @@ export const ANIMATION_REGISTRY: Record<string, ExerciseAnimationSpec> = {
       { t: 1.0, phaseName: 'Exhale Release', phaseCue: 'Lower arms slowly.', pose: STRETCH_REST },
     ],
   },
+  catcow: {
+    key: 'catcow',
+    title: 'Cat-Cow',
+    orientation: 'floor-side',
+    cycleDurationMs: 4200,
+    hasMat: true,
+    keyframes: [
+      { t: 0.0, phaseName: 'Tabletop', phaseCue: 'Hands under shoulders, knees under hips.', pose: BIRD_DOG_NEUTRAL },
+      { t: 0.30, phaseName: 'Cat (Flexion)', phaseCue: 'Exhale and gently round your spine upward.', pose: ALL_FOURS_CAT },
+      { t: 0.55, phaseName: 'Transition', phaseCue: 'Pass smoothly through neutral tabletop.', pose: BIRD_DOG_NEUTRAL },
+      { t: 0.80, phaseName: 'Cow (Extension)', phaseCue: 'Inhale, soften belly, and lift chest gently.', pose: ALL_FOURS_COW },
+      { t: 1.0, phaseName: 'Tabletop', phaseCue: 'Flow smoothly with your breath.', pose: BIRD_DOG_NEUTRAL },
+    ],
+  },
+  catpose: {
+    key: 'catpose',
+    title: 'Cat Pose (Marjaryasana)',
+    orientation: 'floor-side',
+    cycleDurationMs: 3600,
+    hasMat: true,
+    keyframes: [
+      { t: 0.0, phaseName: 'Tabletop', phaseCue: 'Begin on hands and knees.', pose: BIRD_DOG_NEUTRAL },
+      { t: 0.45, phaseName: 'Cat Flexion', phaseCue: 'Round spine gently and tuck chin.', pose: ALL_FOURS_CAT },
+      { t: 0.65, phaseName: 'Hold & Breathe', phaseCue: 'Feel a gentle stretch along your upper back.', pose: ALL_FOURS_CAT },
+      { t: 1.0, phaseName: 'Release', phaseCue: 'Return smoothly to tabletop.', pose: BIRD_DOG_NEUTRAL },
+    ],
+  },
+  cowpose: {
+    key: 'cowpose',
+    title: 'Cow Pose (Bitilasana)',
+    orientation: 'floor-side',
+    cycleDurationMs: 3600,
+    hasMat: true,
+    keyframes: [
+      { t: 0.0, phaseName: 'Tabletop', phaseCue: 'Begin on hands and knees.', pose: BIRD_DOG_NEUTRAL },
+      { t: 0.45, phaseName: 'Cow Extension', phaseCue: 'Inhale, lift chest and tailbone gently.', pose: ALL_FOURS_COW },
+      { t: 0.65, phaseName: 'Hold & Breathe', phaseCue: 'Keep shoulders away from ears.', pose: ALL_FOURS_COW },
+      { t: 1.0, phaseName: 'Release', phaseCue: 'Return smoothly to tabletop.', pose: BIRD_DOG_NEUTRAL },
+    ],
+  },
+  downwarddog: {
+    key: 'downwarddog',
+    title: 'Downward Dog',
+    orientation: 'floor-side',
+    cycleDurationMs: 3600,
+    hasMat: true,
+    keyframes: [
+      { t: 0.0, phaseName: 'Inverted V Hold', phaseCue: 'Press hips up and back, lengthen spine.', pose: DOWNWARD_DOG_A },
+      { t: 0.5, phaseName: 'Deepen Breath', phaseCue: 'Soften knees if hamstrings feel tight.', pose: DOWNWARD_DOG_B },
+      { t: 1.0, phaseName: 'Inverted V Hold', phaseCue: 'Press evenly through palms.', pose: DOWNWARD_DOG_A },
+    ],
+  },
+  childspose: {
+    key: 'childspose',
+    title: "Child's Pose",
+    orientation: 'floor-side',
+    cycleDurationMs: 4000,
+    hasMat: true,
+    keyframes: [
+      { t: 0.0, phaseName: 'Restorative Hold', phaseCue: 'Sink hips toward heels, arms reaching forward.', pose: CHILDS_POSE_A },
+      { t: 0.5, phaseName: 'Deep Breathing', phaseCue: 'Relax shoulders and breathe into your back.', pose: CHILDS_POSE_B },
+      { t: 1.0, phaseName: 'Restorative Hold', phaseCue: 'Stay relaxed and comfortable.', pose: CHILDS_POSE_A },
+    ],
+  },
+  birddog: {
+    key: 'birddog',
+    title: 'Bird Dog',
+    orientation: 'floor-side',
+    cycleDurationMs: 3200,
+    hasMat: true,
+    keyframes: [
+      { t: 0.0, phaseName: 'Tabletop', phaseCue: 'Brace core, keep hips level.', pose: BIRD_DOG_NEUTRAL },
+      { t: 0.42, phaseName: 'Extend Arm & Leg', phaseCue: 'Reach opposite arm and leg straight out.', pose: BIRD_DOG_EXTEND },
+      { t: 0.60, phaseName: 'Balance Hold', phaseCue: 'Keep spine neutral without arching.', pose: BIRD_DOG_EXTEND },
+      { t: 1.0, phaseName: 'Return', phaseCue: 'Lower hand and knee with control.', pose: BIRD_DOG_NEUTRAL },
+    ],
+  },
+  hiphinge: {
+    key: 'hiphinge',
+    title: 'Hip Hinge',
+    orientation: 'side',
+    cycleDurationMs: 2800,
+    keyframes: [
+      { t: 0.0, phaseName: 'Standing', phaseCue: 'Stand tall, knees slightly soft.', pose: SQUAT_UP },
+      { t: 0.45, phaseName: 'Hinge Back', phaseCue: 'Push hips back with a flat spine.', pose: HIP_HINGE_DOWN },
+      { t: 0.60, phaseName: 'Hamstring Stretch', phaseCue: 'Keep chest proud and core braced.', pose: HIP_HINGE_DOWN },
+      { t: 1.0, phaseName: 'Drive Hips Forward', phaseCue: 'Squeeze glutes to stand tall.', pose: SQUAT_UP },
+    ],
+  },
+  sidebend: {
+    key: 'sidebend',
+    title: 'Standing Side Bend',
+    orientation: 'front',
+    cycleDurationMs: 3800,
+    keyframes: [
+      { t: 0.0, phaseName: 'Center', phaseCue: 'Stand tall, ribs stacked over hips.', pose: STRETCH_REST },
+      { t: 0.25, phaseName: 'Reach Left', phaseCue: 'Lengthen up and bend gently to the side.', pose: SIDE_BEND_LEFT },
+      { t: 0.50, phaseName: 'Center', phaseCue: 'Return smoothly to center.', pose: STRETCH_REST },
+      { t: 0.75, phaseName: 'Reach Right', phaseCue: 'Bend gently to the opposite side.', pose: SIDE_BEND_RIGHT },
+      { t: 1.0, phaseName: 'Center', phaseCue: 'Breathe steadily.', pose: STRETCH_REST },
+    ],
+  },
+  armcircles: {
+    key: 'armcircles',
+    title: 'Arm Circles',
+    orientation: 'front',
+    cycleDurationMs: 2200,
+    keyframes: [
+      { t: 0.0, phaseName: 'T-Position', phaseCue: 'Extend arms out to shoulder height.', pose: ARMS_T_FRONT },
+      { t: 0.25, phaseName: 'Circle Up', phaseCue: 'Sweep arms smoothly upward.', pose: ARMS_T_UP },
+      { t: 0.50, phaseName: 'T-Position', phaseCue: 'Keep shoulders relaxed away from ears.', pose: ARMS_T_FRONT },
+      { t: 0.75, phaseName: 'Circle Down', phaseCue: 'Sweep arms gently downward.', pose: ARMS_T_DOWN },
+      { t: 1.0, phaseName: 'T-Position', phaseCue: 'Maintain steady posture.', pose: ARMS_T_FRONT },
+    ],
+  },
+  shoulderstretch: {
+    key: 'shoulderstretch',
+    title: 'Cross-Body Shoulder Stretch',
+    orientation: 'front',
+    cycleDurationMs: 3800,
+    keyframes: [
+      { t: 0.0, phaseName: 'Relaxed Stance', phaseCue: 'Stand tall with shoulders down.', pose: STRETCH_REST },
+      { t: 0.40, phaseName: 'Cross-Body Hold', phaseCue: 'Gently draw one arm across your chest.', pose: SHOULDER_STRETCH_POSE },
+      { t: 0.70, phaseName: 'Breathe & Hold', phaseCue: 'Keep shoulder away from your ear.', pose: SHOULDER_STRETCH_POSE },
+      { t: 1.0, phaseName: 'Release', phaseCue: 'Lower gently and switch sides.', pose: STRETCH_REST },
+    ],
+  },
+  cobrapose: {
+    key: 'cobrapose',
+    title: 'Cobra Pose',
+    orientation: 'floor-side',
+    cycleDurationMs: 3800,
+    hasMat: true,
+    keyframes: [
+      { t: 0.0, phaseName: 'Prone Setup', phaseCue: 'Lie on your stomach, palms under shoulders.', pose: COBRA_DOWN },
+      { t: 0.45, phaseName: 'Gentle Lift', phaseCue: 'Inhale and lift chest gently using upper back.', pose: COBRA_UP },
+      { t: 0.65, phaseName: 'Cobra Hold', phaseCue: 'Keep elbows soft and shoulders relaxed.', pose: COBRA_UP },
+      { t: 1.0, phaseName: 'Lower', phaseCue: 'Exhale and lower smoothly to the mat.', pose: COBRA_DOWN },
+    ],
+  },
+  hipmobility: {
+    key: 'hipmobility',
+    title: 'Hip Mobility Circles',
+    orientation: 'front',
+    cycleDurationMs: 2800,
+    keyframes: [
+      { t: 0.0, phaseName: 'Balanced Stance', phaseCue: 'Stand tall, hands on hips.', pose: STRETCH_REST },
+      { t: 0.45, phaseName: 'Open Hip', phaseCue: 'Lift knee to hip height and open gently outward.', pose: HIP_MOBILITY_LIFT },
+      { t: 0.60, phaseName: 'Pause', phaseCue: 'Keep torso upright and core braced.', pose: HIP_MOBILITY_LIFT },
+      { t: 1.0, phaseName: 'Return', phaseCue: 'Lower foot with control and alternate.', pose: STRETCH_REST },
+    ],
+  },
+  forwardfold: {
+    key: 'forwardfold',
+    title: 'Standing Forward Fold',
+    orientation: 'side',
+    cycleDurationMs: 4000,
+    keyframes: [
+      { t: 0.0, phaseName: 'Standing', phaseCue: 'Stand tall, knees softly bent.', pose: SQUAT_UP },
+      { t: 0.45, phaseName: 'Hinge & Fold', phaseCue: 'Hinge at the hips and let torso relax.', pose: FORWARD_FOLD_POSE },
+      { t: 0.70, phaseName: 'Breathe', phaseCue: 'Soften knees if hamstrings feel tight.', pose: FORWARD_FOLD_POSE },
+      { t: 1.0, phaseName: 'Roll Up', phaseCue: 'Rise slowly back to standing.', pose: SQUAT_UP },
+    ],
+  },
 };
 
-export function getAnimationSpec(animationKey: string | null): ExerciseAnimationSpec | null {
+export function getAnimationSpec(
+  animationKey: string | null,
+  customSpec?: ExerciseAnimationSpec | null
+): ExerciseAnimationSpec | null {
+  if (customSpec) return customSpec;
   if (!animationKey) return null;
   return ANIMATION_REGISTRY[animationKey] ?? null;
 }
