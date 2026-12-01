@@ -7,6 +7,7 @@ import {
   User,
   Dumbbell as Logo,
   Leaf,
+  Music2,
 } from 'lucide-react';
 import type { Tab } from '@/types';
 import { useApp } from '@/context/AppContext';
@@ -18,6 +19,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: 'plan', label: 'My Plan', icon: CalendarDays },
   { id: 'workouts', label: 'Workouts', icon: Dumbbell },
   { id: 'yoga', label: 'Yoga', icon: Leaf },
+  { id: 'zumba', label: 'Zumba', icon: Music2 },
   { id: 'progress', label: 'Progress', icon: TrendingUp },
   { id: 'profile', label: 'Profile', icon: User },
 ];
@@ -63,7 +65,7 @@ export function AppShell({
 
         <div className="px-3 pb-6">
           <div className="rounded-2xl border border-white/5 bg-ink-850/60 p-4">
-            <div className="flex items-center justify-between mb-2">
+            <div className="mb-2 flex items-center justify-between">
               <span className="text-xs text-white/50">{profile?.name}</span>
               <span className="text-xs font-medium text-lime-300">
                 {current}
@@ -107,7 +109,7 @@ export function AppShell({
 
       {/* Mobile bottom navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-ink-900/90 backdrop-blur-xl lg:hidden">
-        <div className="flex items-center justify-around px-1 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-around overflow-x-auto px-1 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {tabs.map((t) => {
             const Icon = t.icon;
             const isActive = active === t.id;
@@ -115,13 +117,15 @@ export function AppShell({
             return (
               <button
                 key={t.id}
+                type="button"
                 onClick={() => onNavigate(t.id)}
-                className="flex flex-1 flex-col items-center gap-1 py-1.5 transition-colors"
+                aria-current={isActive ? 'page' : undefined}
+                className="flex min-w-0 flex-1 flex-col items-center gap-1 py-1.5 transition-colors"
               >
                 <div
                   className={`flex h-9 w-9 items-center justify-center rounded-xl transition-all ${
                     isActive
-                      ? 'bg-lime-400/15 text-lime-300 scale-110'
+                      ? 'scale-110 bg-lime-400/15 text-lime-300'
                       : 'text-white/40'
                   }`}
                 >
@@ -131,7 +135,7 @@ export function AppShell({
                 <span
                   className={`text-[10px] ${
                     isActive
-                      ? 'text-lime-300 font-medium'
+                      ? 'font-medium text-lime-300'
                       : 'text-white/40'
                   }`}
                 >
@@ -159,7 +163,9 @@ function NavBtn({
 
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-current={active ? 'page' : undefined}
       className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all ${
         active
           ? 'bg-lime-400/10 text-lime-300'

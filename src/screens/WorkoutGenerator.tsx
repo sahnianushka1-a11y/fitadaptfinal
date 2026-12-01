@@ -12,6 +12,7 @@ import {
   ArrowRight,
   RotateCcw,
   ListChecks,
+  Play,
 } from 'lucide-react';
 
 import { useApp } from '@/context/AppContext';
@@ -20,12 +21,28 @@ import {
   generateWorkout,
   type GenerateParams,
 } from '@/lib/api';
-import { buildPersonalizedParams } from '@/lib/personalization';
-import { KineticLoader } from '@/components/KineticLoader';
 import { normalizeExercise } from '@/lib/exerciseNormalizer';
 import { ExerciseAnimator } from '@/components/ExerciseAnimator';
 
 import type { GeneratedWorkout, Tab } from '@/types';
+
+// Match generated exercise names with available demonstrations.
+function getExerciseDemo(name: string): string | null {
+  const exercise = name.toLowerCase().replace(/[-_]/g, ' ');
+
+  if (exercise.includes('squat')) {
+    return '/exercises/squat.gif';
+  }
+
+  if (
+    exercise.includes('push up') ||
+    exercise.includes('pushup')
+  ) {
+    return '/exercises/pushup.gif';
+  }
+
+  return null;
+}
 
 export function WorkoutGenerator({
   onNavigate,
@@ -321,68 +338,83 @@ function WorkoutCard({
         <div className="space-y-5">
 
           {workout.exercises.map((ex, i) => {
-            const normalized = normalizeExercise(ex as unknown as Record<string, unknown>, i);
+            const demo = getExerciseDemo(ex.name);
 
             return (
               <div
-                key={`${normalized.name}-${i}`}
+                key={`${ex.name}-${i}`}
                 className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]"
               >
 
                 {/* Exercise details */}
                 <div className="p-4">
 
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-lime-400/10 text-xs font-bold text-lime-300">
-                        {i + 1}
-                      </span>
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-lime-400/10 text-xs font-bold text-lime-300">
+                      {i + 1}
+                    </span>
 
-                      <div>
-                        <h4 className="font-semibold text-white">
-                          {normalized.name}
-                        </h4>
+                    <div>
+                      <h4 className="font-semibold text-white">
+                        {ex.name}
+                      </h4>
 
-                        <p className="text-xs text-white/40">
-                          {normalized.difficulty} · {normalized.movementCategory}
-                        </p>
-                      </div>
+                      <p className="text-xs text-white/40">
+                        Exercise {i + 1}
+                      </p>
                     </div>
-
-                    {normalized.poseRuleKey && (
-                      <span className="chip bg-cyan-500/15 text-cyan-300">
-                        AI Form Tracking
-                      </span>
-                    )}
                   </div>
 
                   <p className="mt-3 text-sm text-white/60">
-                    {normalized.instructions}
+                    {ex.instructions}
                   </p>
 
                   <div className="mt-3 flex flex-wrap gap-2">
                     <span className="chip bg-white/5 text-white/60">
-                      {normalized.sets} sets × {normalized.reps}
+                      {ex.sets} sets × {ex.reps}
                     </span>
 
-                    <span className="chip bg-white/5 text-white/60">
-                      <Clock className="h-3 w-3" />
-                      {normalized.duration}s
-                    </span>
+                    {ex.duration && (
+                      <span className="chip bg-white/5 text-white/60">
+                        <Clock className="h-3 w-3" />
+                        {ex.duration}s
+                      </span>
+                    )}
 
                     <span className="chip bg-violet-500/10 text-violet-300">
-                      {normalized.restSeconds}s rest
+                      {ex.restSeconds}s rest
                     </span>
                   </div>
                 </div>
 
                 {/* Exercise demonstration */}
-                <div className="border-t border-white/5 bg-black/20">
-                  <ExerciseAnimator
-                    exercise={normalized}
-                    autoPlay={false}
-                    compact
-                  />
+                <div className="border-t border-white/5 bg-black/20 p-3">
+
+                  {demo ? (
+                    <>
+                      <div className="mb-2 flex items-center gap-2 text-xs font-medium text-lime-300">
+                        <Play className="h-3 w-3" />
+                        Exercise demonstration
+                      </div>
+
+                      <img
+                        src={demo}
+                        alt={`${ex.name} demonstration`}
+                        className="w-full max-h-64 rounded-xl object-contain bg-black"
+                        loading="lazy"
+                      />
+                    </>
+                  ) : (
+                    <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-white/10 text-center">
+                      <div>
+                        <Dumbbell className="mx-auto mb-2 h-6 w-6 text-white/30" />
+                        <p className="text-xs text-white/40">
+                          Demo coming soon
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                 </div>
               </div>
             );

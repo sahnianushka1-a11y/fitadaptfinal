@@ -142,3 +142,50 @@ FITADAPT makes fitness more accessible, flexible, and enjoyable by adapting work
 ---
 
 **Built with ❤️ by Anushka Sahni**
+
+## wHACKiest Commit Assistant
+
+wHACKiest is a local, rule-based helper for classifying staged changes. It reads the staged diff and changed paths, suggests one of the supported commit prefixes, and asks you to choose when the evidence is ambiguous. It does not send repository data to an external service.
+
+Enable the Git hooks once after cloning:
+
+```bash
+npm run whackiest:install-hooks
+```
+
+Stage changes and run `git commit` without `-m` to open your configured editor with an editable suggestion. Messages supplied with `-m` are left untouched, but the commit-msg hook still validates their prefix. To request a suggestion without committing, run `npm run whackiest:suggest`. The supported prefixes are `whack`, `unbreak`, `polish`, `brainwave`, `experiment`, `blueprint`, `scribble`, `tune`, and `checkpoint`.
+
+Run the focused checks with `npm run test:whackiest`.
+
+## Personalized README Generator
+
+The local, rule-based README tool inspects repository manifests, documentation, relevant source files, and directory structure. It does not execute repository scripts or use an external AI service. Add verified project details to [docs/project-context.md](./docs/project-context.md) to guide its output.
+
+```bash
+npm run whackiest:analyze
+npm run whackiest:readme:preview
+npm run whackiest:readme
+npm run test:whackiest:readme
+```
+
+The preview command does not write files. A normal generation adds or refreshes only the content between the `WHACKIEST:GENERATED` markers in this README; manually maintained content is preserved.
+
+<!-- WHACKIEST:GENERATED:START -->
+
+## Usage
+
+- `npm --prefix backend run dev`
+- `npm run dev`
+- `npm run build`
+- `npm run lint`
+- `npm run preview`
+- `npm run typecheck`
+- `npm run whackiest:suggest`
+- `npm run whackiest:install-hooks`
+- `npm run test:whackiest`
+- `npm run whackiest:analyze`
+- `npm run whackiest:readme`
+- `npm run whackiest:readme:preview`
+- `npm run test:whackiest:readme`
+
+<!-- WHACKIEST:GENERATED:END -->

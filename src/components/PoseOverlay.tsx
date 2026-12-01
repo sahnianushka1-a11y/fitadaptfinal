@@ -1,108 +1,185 @@
+
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import type { LivePoseData } from '@/hooks/usePoseAnalysis';
 
 const BONES: [number, number][] = [
-  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
-  [11, 23], [12, 24], [23, 24],
-  [23, 25], [25, 27], [24, 26], [26, 28],
-  [7, 8],
+  // Shoulders and arms
+  [11, 12],
+  [11, 13],
+  [13, 15],
+  [12, 14],
+  [14, 16],
+
+  // Torso
+  [11, 23],
+  [12, 24],
+  [23, 24],
+
+  // Legs
+  [23, 25],
+  [25, 27],
+  [24, 26],
+  [26, 28],
 ];
 
-const JOINTS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+const JOINTS = [
+  11, 12, 13, 14, 15, 16,
+  23, 24, 25, 26, 27, 28,
+];
+
+interface PoseOverlayProps {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  liveRef: RefObject<LivePoseData>;
+  mirrored?: boolean;
+}
 
 export function PoseOverlay({
   videoRef,
   liveRef,
-  mirrored = false,
-}: {
-  videoRef: RefObject<HTMLVideoElement | null>;
-  liveRef: RefObject<LivePoseData>;
-  mirrored?: boolean;
-}) {
+}: PoseOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const mirroredRef = useRef(mirrored);
-  mirroredRef.current = mirrored;
 
   useEffect(() => {
-    let raf = 0;
+    let animationFrame = 0;
 
     const draw = () => {
       const canvas = canvasRef.current;
       const video = videoRef.current;
-      const ctx = canvas?.getContext('2d');
+      const context = canvas?.getContext('2d');
 
-      if (canvas && video && ctx && video.videoWidth) {
-        const cw = canvas.clientWidth;
-        const ch = canvas.clientHeight;
-        if (cw > 0 && ch > 0) {
-          if (canvas.width !== cw) canvas.width = cw;
-          if (canvas.height !== ch) canvas.height = ch;
+      if (!canvas || !video || !context) {
+        animationFrame = requestAnimationFrame(draw);
+        return;
+      }
 
-          ctx.clearRect(0, 0, cw, ch);
-          const live = liveRef.current;
-          const pts = live?.pts;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
 
-          if (pts) {
-            const scale = Math.max(cw / video.videoWidth, ch / video.videoHeight);
-            const offX = (cw - video.videoWidth * scale) / 2;
-            const offY = (ch - video.videoHeight * scale) / 2;
+      if (
+        width <= 0 ||
+        height <= 0 ||
+        video.videoWidth <= 0 ||
+        video.videoHeight <= 0
+      ) {
+        animationFrame = requestAnimationFrame(draw);
+        return;
+      }
 
-            const px = (p: { x: number; y: number }): [number, number] => {
-              const nx = mirroredRef.current ? 1 - p.x : p.x;
-              return [
-                nx * video.videoWidth * scale + offX,
-                p.y * video.videoHeight * scale + offY,
-              ];
-            };
+      const pixelRatio = window.devicePixelRatio || 1;
 
-            const color =
-              live.severity === 'safety'
-                ? '#fb7185'
-                : !live.goodForm
-                ? '#fbbf24'
-                : '#a3e635';
+      const canvasWidth = Math.round(width * pixelRatio);
+      const canvasHeight = Math.round(height * pixelRatio);
 
-            ctx.strokeStyle = color;
-            ctx.fillStyle = color;
-            ctx.lineWidth = 3.5;
-            ctx.lineCap = 'round';
+      if (
+        canvas.width !== canvasWidth ||
+        canvas.height !== canvasHeight
+      ) {
+        canvas.width = canvasWidth;
+        canvas.height = canvasHeight;
+      }
 
-            for (const [a, b] of BONES) {
-              const la = pts[a];
-              const lb = pts[b];
-              if (!la || !lb) continue;
-              if ((la.visibility ?? 0) < 0.35 || (lb.visibility ?? 0) < 0.35) continue;
-              const pa = px(la);
-              const pb = px(lb);
-              ctx.beginPath();
-              ctx.moveTo(pa[0], pa[1]);
-              ctx.lineTo(pb[0], pb[1]);
-              ctx.stroke();
-            }
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      context.clearRect(0, 0, width, height);
 
-            for (const i of JOINTS) {
-              const lj = pts[i];
-              if (!lj || (lj.visibility ?? 0) < 0.35) continue;
-              const p = px(lj);
-              ctx.beginPath();
-              ctx.arc(p[0], p[1], 4.5, 0, Math.PI * 2);
-              ctx.fill();
-            }
+      const points = liveRef.current?.pts;
+
+      if (points) {
+        // Match the video element's object-fit: cover behaviour.
+        const scale = Math.max(
+          width / video.videoWidth,
+          height / video.videoHeight
+        );
+
+        const renderedWidth = video.videoWidth * scale;
+        const renderedHeight = video.videoHeight * scale;
+
+        const offsetX = (width - renderedWidth) / 2;
+        const offsetY = (height - renderedHeight) / 2;
+
+        // Do not mirror the landmarks here.
+        // The camera preview and overlay must use the same orientation.
+        const getPoint = (
+          landmarkIndex: number
+        ): [number, number] | null => {
+          const landmark = points[landmarkIndex];
+
+          if (!landmark) return null;
+
+          const visibility = landmark.visibility ?? 0;
+
+          if (
+            visibility < 0.5 ||
+            !Number.isFinite(landmark.x) ||
+            !Number.isFinite(landmark.y) ||
+            landmark.x < 0 ||
+            landmark.x > 1 ||
+            landmark.y < 0 ||
+            landmark.y > 1
+          ) {
+            return null;
           }
+
+          return [
+            landmark.x * renderedWidth + offsetX,
+            landmark.y * renderedHeight + offsetY,
+          ];
+        };
+
+        const live = liveRef.current;
+
+        const color =
+          live?.severity === 'safety'
+            ? '#fb7185'
+            : live?.goodForm
+              ? '#a3e635'
+              : '#fbbf24';
+
+        context.strokeStyle = color;
+        context.fillStyle = color;
+        context.lineWidth = 3;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+
+        // Draw only connections whose two landmarks are visible.
+        for (const [startIndex, endIndex] of BONES) {
+          const start = getPoint(startIndex);
+          const end = getPoint(endIndex);
+
+          if (!start || !end) continue;
+
+          context.beginPath();
+          context.moveTo(start[0], start[1]);
+          context.lineTo(end[0], end[1]);
+          context.stroke();
+        }
+
+        // Draw visible joints.
+        for (const jointIndex of JOINTS) {
+          const point = getPoint(jointIndex);
+
+          if (!point) continue;
+
+          context.beginPath();
+          context.arc(point[0], point[1], 4, 0, Math.PI * 2);
+          context.fill();
         }
       }
 
-      raf = requestAnimationFrame(draw);
+      animationFrame = requestAnimationFrame(draw);
     };
 
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    animationFrame = requestAnimationFrame(draw);
+
+    return () => {
+      cancelAnimationFrame(animationFrame);
+    };
   }, [videoRef, liveRef]);
 
   return (
     <canvas
       ref={canvasRef}
+      aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-[5] h-full w-full"
     />
   );

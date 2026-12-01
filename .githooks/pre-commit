@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+if git diff --cached --quiet; then
+  echo "wHACKiest: no staged changes to commit." >&2
+  exit 1
+fi

@@ -12,9 +12,7 @@ import { WeeklyPlan } from '@/screens/WeeklyPlan';
 import { Progress } from '@/screens/Progress';
 import { Profile } from '@/screens/Profile';
 import { YogaCheckIn } from '@/screens/YogaCheckIn';
-import { LifeSyncCalendar } from '@/screens/LifeSyncCalendar';
-import { CoachCompanionDrawer } from '@/components/CoachCompanionDrawer';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
+
 import type { Tab, GeneratedWorkout } from '@/types';
 
 function AppContent() {
@@ -62,6 +60,9 @@ function AppContent() {
 
       case 'yoga':
         return <YogaCheckIn onNavigate={setTab} />;
+
+      case 'zumba':
+        return <Zumba />;
 
       case 'progress':
         return <Progress />;

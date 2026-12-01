@@ -225,6 +225,7 @@ export type Tab =
   | 'plan'
   | 'workouts'
   | 'yoga'
+  | 'zumba'
   | 'progress'
   | 'profile';
 

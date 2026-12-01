@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+message_file=$1
+source=${2:-}
+
+case "$source" in
+  message|commit|merge|squash) exit 0 ;;
+esac
+
+# Preserve meaningful templates and any message already prepared by Git.
+if sed '/^[[:space:]]*#/d; /^[[:space:]]*$/d' "$message_file" | grep -q .; then
+  exit 0
+fi
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+node scripts/whackiest/classify-commit.js --write-message "$message_file"
