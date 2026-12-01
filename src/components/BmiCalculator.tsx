@@ -1,3 +1,4 @@
+import { DietChart } from '@/components/DietChart';
 import { useState } from 'react';
 import { Card } from '@/components/ui';
 
@@ -93,6 +94,7 @@ export function BmiCalculator() {
           </p>
         </div>
       )}
+       {bmi !== null && category && <DietChart category={category.label} />}
     </Card>
   );
 }
