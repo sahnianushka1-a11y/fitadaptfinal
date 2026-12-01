@@ -58,13 +58,93 @@ export interface OnboardingData {
   coachPersonality: CoachPersonality;
 }
 
+export type MovementCategory =
+  | 'squat'
+  | 'hinge'
+  | 'push'
+  | 'pull'
+  | 'lunge'
+  | 'core'
+  | 'cardio'
+  | 'mobility'
+  | 'balance'
+  | 'isolation'
+  | 'isometric'
+  | 'general';
+
+export type BodyOrientation =
+  | 'front'
+  | 'side'
+  | 'three-quarter'
+  | 'floor-side'
+  | 'floor-front';
+
+export type DifficultyLevel = 'Beginner' | 'Intermediate' | 'Advanced';
+
+export interface MovementPhaseSpec {
+  name: string;
+  cue: string;
+  targetDurationMs?: number;
+}
+
 export interface Exercise {
   name: string;
+  exerciseName?: string;
   sets: number;
   reps: string;
   duration?: number;
   instructions: string;
   restSeconds: number;
+  restDuration?: number;
+  equipment?: string;
+  difficulty?: DifficultyLevel | string;
+  movementCategory?: MovementCategory | string;
+  startingPosition?: string;
+  bodyOrientation?: BodyOrientation | string;
+  movementPhases?: MovementPhaseSpec[] | string[];
+  movementDirection?: string;
+  movementTempo?: string;
+  targetJoints?: string[];
+  targetJointAngles?: Record<string, string>;
+  alignmentRequirements?: string[];
+  safetyInstructions?: string;
+  cameraPositionInstructions?: string;
+  setupInstructions?: string;
+  commonMistakes?: string[];
+  coachingCues?: string[];
+  supportedPoseChecks?: string[];
+}
+
+export interface NormalizedExercise {
+  name: string;
+  exerciseName: string;
+  sets: number;
+  reps: string;
+  targetRepsCount: number | null;
+  isHold: boolean;
+  duration: number;
+  instructions: string;
+  restSeconds: number;
+  restDuration: number;
+  equipment: string;
+  difficulty: DifficultyLevel;
+  movementCategory: MovementCategory;
+  startingPosition: string;
+  bodyOrientation: BodyOrientation;
+  movementPhases: MovementPhaseSpec[];
+  movementDirection: string;
+  movementTempo: string;
+  targetJoints: string[];
+  targetJointAngles: Record<string, string>;
+  alignmentRequirements: string[];
+  safetyInstructions: string;
+  cameraPositionInstructions: string;
+  setupInstructions: string;
+  commonMistakes: string[];
+  coachingCues: string[];
+  supportedPoseChecks: string[];
+  animationKey: string | null;
+  poseRuleKey: string | null;
 }
 
 export interface GeneratedWorkout {
@@ -74,6 +154,7 @@ export interface GeneratedWorkout {
   whySelected: string;
   exercises: Exercise[];
   safetyNote: string;
+  source?: string;
 }
 
 export interface CompletedWorkout {

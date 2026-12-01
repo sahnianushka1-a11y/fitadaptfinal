@@ -1,85 +1,173 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
-import { getRule } from '@/lib/poseRules';
+import {
+  checkLandmarksVisible,
+  getPoseRule,
+  type IssueSeverity,
+  type MovementPhaseState,
+  type PoseLandmark,
+} from '@/lib/poseRules';
 
-export type LiveData = {
+export type LivePoseData = {
   metric: number;
-  pts: { x: number; y: number; visibility?: number }[] | null;
+  pts: PoseLandmark[] | null;
+  goodForm: boolean;
+  severity?: IssueSeverity;
 };
+
+export type TrackingStatus =
+  | 'idle'
+  | 'loading'
+  | 'unsupported'
+  | 'no-pose'
+  | 'framing'
+  | 'tracking'
+  | 'error';
+
+export type TempoStatus = 'steady' | 'too-fast';
+
+export interface PoseAnalysisHookResult {
+  reps: number;
+  holdSeconds: number;
+  feedback: string;
+  issueSeverity: IssueSeverity | null;
+  score: number;
+  tracking: boolean;
+  trackingStatus: TrackingStatus;
+  phaseLabel: string;
+  tempoStatus: TempoStatus;
+  framingHint: string;
+  supported: boolean;
+  liveRef: RefObject<LivePoseData>;
+}
+
+const WASM_URL =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm';
+const POSE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task';
 
 export function usePoseAnalysis(
   videoRef: RefObject<HTMLVideoElement | null>,
-  exerciseKey: string,
+  exerciseKey: string | null,
   active: boolean
-) {
+): PoseAnalysisHookResult {
+  const rule = getPoseRule(exerciseKey);
+
   const [reps, setReps] = useState(0);
+  const [holdSeconds, setHoldSeconds] = useState(0);
   const [feedback, setFeedback] = useState('');
+  const [issueSeverity, setIssueSeverity] = useState<IssueSeverity | null>(null);
   const [score, setScore] = useState(100);
   const [tracking, setTracking] = useState(false);
+  const [trackingStatus, setTrackingStatus] = useState<TrackingStatus>('idle');
+  const [phaseLabel, setPhaseLabel] = useState('Ready');
+  const [tempoStatus, setTempoStatus] = useState<TempoStatus>('steady');
+  const [modelReady, setModelReady] = useState(false);
+  const [modelError, setModelError] = useState(false);
 
-  // Raw pose data shared with PersonalCoach and PoseOverlay (no re-renders)
-  const liveRef = useRef<LiveData>({ metric: 0, pts: null });
+  const liveRef = useRef<LivePoseData>({
+    metric: 0,
+    pts: null,
+    goodForm: true,
+  });
 
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const rafRef = useRef(0);
-  const lastPhase = useRef<string>('neutral');
-  const goodFrames = useRef(0);
-  const totalFrames = useRef(0);
-  const lastIssueAt = useRef(0);
-  const trackingRef = useRef(false);
-  const frameCount = useRef(0);
-  const lastVideoTime = useRef(-1);
 
-  // Load the pose model once
+  // Load MediaPipe PoseLandmarker once and clean up on unmount
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
       try {
-        const fileset = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
-        );
-
+        const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
         const landmarker = await PoseLandmarker.createFromOptions(fileset, {
           baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+            modelAssetPath: POSE_MODEL_URL,
           },
           runningMode: 'VIDEO',
           numPoses: 1,
         });
 
-        if (!cancelled) landmarkerRef.current = landmarker;
+        if (cancelled) {
+          landmarker.close();
+          return;
+        }
+        landmarkerRef.current = landmarker;
+        setModelReady(true);
       } catch (err) {
         console.error('Pose model failed to load:', err);
+        if (!cancelled) setModelError(true);
       }
     })();
 
     return () => {
       cancelled = true;
+      landmarkerRef.current?.close();
+      landmarkerRef.current = null;
     };
   }, []);
 
-  // Analysis loop
+  // Reset per-exercise counters & run detection loop when active
   useEffect(() => {
-    const rule = getRule(exerciseKey);
-
     setReps(0);
+    setHoldSeconds(0);
     setScore(100);
     setFeedback('');
-    goodFrames.current = 0;
-    totalFrames.current = 0;
-    lastPhase.current = 'neutral';
-    liveRef.current = { metric: 0, pts: null };
+    setIssueSeverity(null);
+    setPhaseLabel('Ready');
+    setTempoStatus('steady');
+    liveRef.current = { metric: 0, pts: null, goodForm: true };
 
-    if (!active || !rule) {
-      if (trackingRef.current) {
-        trackingRef.current = false;
-        setTracking(false);
-      }
+    if (!rule) {
+      setTracking(false);
+      setTrackingStatus(active ? 'unsupported' : 'idle');
       return;
     }
+
+    if (!active) {
+      setTracking(false);
+      setTrackingStatus('idle');
+      return;
+    }
+
+    if (modelError) {
+      setTracking(false);
+      setTrackingStatus('error');
+      return;
+    }
+
+    if (!modelReady) {
+      setTracking(false);
+      setTrackingStatus('loading');
+      return;
+    }
+
+    let lastPhase: MovementPhaseState = 'neutral';
+    let reachedPeak = false;
+    let peakFrames = 0;
+    let lastRepAt = 0;
+    let repStartAt = 0;
+    let holdMs = 0;
+    let lastHoldTick: number | null = null;
+    let goodFrames = 0;
+    let totalFrames = 0;
+    let frameCount = 0;
+    let lastIssueAt = 0;
+    let lastVideoTime = -1;
+    let currentStatus: TrackingStatus = 'no-pose';
+    let lastPhaseLabel = '';
+
+    setTrackingStatus('no-pose');
+
+    const updateStatus = (next: TrackingStatus) => {
+      if (next !== currentStatus) {
+        currentStatus = next;
+        setTrackingStatus(next);
+        setTracking(next === 'tracking');
+      }
+    };
 
     const loop = () => {
       const video = videoRef.current;
@@ -89,52 +177,122 @@ export function usePoseAnalysis(
         video &&
         landmarker &&
         video.readyState >= 2 &&
-        video.currentTime !== lastVideoTime.current
+        video.currentTime !== lastVideoTime
       ) {
-        lastVideoTime.current = video.currentTime;
+        lastVideoTime = video.currentTime;
+        const now = performance.now();
 
-        const res = landmarker.detectForVideo(video, performance.now());
-        const pts = res.landmarks?.[0];
-        const found = !!pts;
+        try {
+          const res = landmarker.detectForVideo(video, now);
+          const pts = res.landmarks?.[0] as PoseLandmark[] | undefined;
 
-        if (found !== trackingRef.current) {
-          trackingRef.current = found;
-          setTracking(found);
-        }
+          if (!pts) {
+            liveRef.current = { metric: 0, pts: null, goodForm: true };
+            updateStatus('no-pose');
+            lastHoldTick = null;
+          } else if (!checkLandmarksVisible(pts, rule)) {
+            liveRef.current = {
+              metric: 0,
+              pts,
+              goodForm: false,
+              severity: 'setup',
+            };
+            updateStatus('framing');
+            lastHoldTick = null;
+            if (Date.now() - lastIssueAt > 4500) {
+              lastIssueAt = Date.now();
+              setFeedback(rule.framingHint);
+              setIssueSeverity('setup');
+            }
+          } else {
+            updateStatus('tracking');
+            const a = rule.analyze(pts);
+            liveRef.current = {
+              metric: a.metric,
+              pts,
+              goodForm: a.isGoodForm,
+              severity: a.issueSeverity,
+            };
 
-        if (pts) {
-          const a = rule.analyze(pts as any);
-          liveRef.current = { metric: a.metric, pts: pts as any };
+            if (a.phaseLabel !== lastPhaseLabel) {
+              lastPhaseLabel = a.phaseLabel;
+              setPhaseLabel(a.phaseLabel);
+            }
 
-          totalFrames.current++;
-          if (!a.issue) goodFrames.current++;
+            totalFrames++;
+            if (a.isGoodForm) goodFrames++;
 
-          // update score display about twice a second, not every frame
-          frameCount.current++;
-          if (frameCount.current % 15 === 0) {
-            setScore(
-              Math.round((goodFrames.current / totalFrames.current) * 100)
-            );
+            frameCount++;
+            if (frameCount % 15 === 0 && totalFrames > 0) {
+              setScore(Math.round((goodFrames / totalFrames) * 100));
+            }
+
+            // Rep counting with hysteresis & dwell frames
+            if (rule.mode === 'rep') {
+              if (a.phase === 'start' && lastPhase !== 'start') {
+                if (!reachedPeak) {
+                  repStartAt = Date.now();
+                }
+              }
+
+              if (a.phase === 'peak') {
+                peakFrames++;
+                if (peakFrames >= 2) {
+                  reachedPeak = true;
+                }
+              } else {
+                peakFrames = 0;
+              }
+
+              if (
+                reachedPeak &&
+                a.phase === 'start' &&
+                Date.now() - lastRepAt > 550
+              ) {
+                const nowMs = Date.now();
+                const repDuration = repStartAt > 0 ? nowMs - repStartAt : 2000;
+                lastRepAt = nowMs;
+                repStartAt = nowMs;
+                reachedPeak = false;
+
+                setReps((r) => r + 1);
+                if (repDuration < 900) {
+                  setTempoStatus('too-fast');
+                  setFeedback('Good rep, slow down slightly on the next one.');
+                  setIssueSeverity('form');
+                } else {
+                  setTempoStatus('steady');
+                  setFeedback('Good rep!');
+                  setIssueSeverity(null);
+                }
+              }
+
+              if (a.phase !== 'neutral') {
+                lastPhase = a.phase;
+              }
+            } else {
+              // Hold mode (plank, sideplank, wallsit, necktilt)
+              if (a.phase === 'hold' && a.isGoodForm) {
+                if (lastHoldTick !== null) {
+                  holdMs += now - lastHoldTick;
+                  const secs = Math.floor(holdMs / 1000);
+                  setHoldSeconds(secs);
+                }
+                lastHoldTick = now;
+              } else {
+                lastHoldTick = null;
+              }
+            }
+
+            // Throttled form/safety feedback
+            if (a.issue && Date.now() - lastIssueAt > 4000) {
+              lastIssueAt = Date.now();
+              setFeedback(a.issue);
+              setIssueSeverity(a.issueSeverity ?? 'form');
+            }
           }
-
-          // rep counting: down -> up
-          if (
-            rule.repOn &&
-            lastPhase.current === 'down' &&
-            a.phase === 'up'
-          ) {
-            setReps((r) => r + 1);
-            setFeedback('Good rep!');
-          }
-          if (a.phase !== 'neutral') lastPhase.current = a.phase;
-
-          // throttle corrections to once every 4 seconds
-          if (a.issue && Date.now() - lastIssueAt.current > 4000) {
-            lastIssueAt.current = Date.now();
-            setFeedback(a.issue);
-          }
-        } else {
-          liveRef.current = { metric: 0, pts: null };
+        } catch (err) {
+          console.error('Pose detection frame error:', err);
         }
       }
 
@@ -145,9 +303,22 @@ export function usePoseAnalysis(
 
     return () => {
       cancelAnimationFrame(rafRef.current);
-      liveRef.current = { metric: 0, pts: null };
+      liveRef.current = { metric: 0, pts: null, goodForm: true };
     };
-  }, [exerciseKey, active, videoRef]);
+  }, [exerciseKey, active, videoRef, rule, modelReady, modelError]);
 
-  return { reps, feedback, score, tracking, liveRef };
+  return {
+    reps,
+    holdSeconds,
+    feedback,
+    issueSeverity,
+    score,
+    tracking,
+    trackingStatus,
+    phaseLabel,
+    tempoStatus,
+    framingHint: rule?.framingHint ?? '',
+    supported: !!rule,
+    liveRef,
+  };
 }

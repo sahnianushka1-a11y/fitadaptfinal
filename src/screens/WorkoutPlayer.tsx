@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -6,6 +6,7 @@ import {
   SkipBack,
   Camera,
   CameraOff,
+  SwitchCamera,
   Check,
   Timer,
   Dumbbell,
@@ -15,28 +16,28 @@ import {
   Video,
   Sparkles,
   AlertCircle,
+  Volume2,
+  VolumeX,
+  ShieldAlert,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 import { useApp } from '@/context/AppContext';
 import { Card, ProgressBar, EmptyState } from '@/components/ui';
-import type { GeneratedWorkout, Exercise } from '@/types';
+import type { GeneratedWorkout, NormalizedExercise } from '@/types';
+import { normalizeExercise } from '@/lib/exerciseNormalizer';
 import { usePoseAnalysis } from '@/hooks/usePoseAnalysis';
-import { PersonalCoach } from '@/components/PersonalCoach';
+import { getPoseRule } from '@/lib/poseRules';
 import { PoseOverlay } from '@/components/PoseOverlay';
-
-// -----------------------------------------
-// POSE KEY: maps a Gemini exercise name to a pose rule
-// -----------------------------------------
-
-type PoseKind = 'squat' | 'pushup' | 'necktilt';
-
-const poseKey = (name: string): PoseKind | '' => {
-  const n = name.toLowerCase();
-  if (n.includes('squat')) return 'squat';
-  if (n.includes('push')) return 'pushup';
-  if (n.includes('neck')) return 'necktilt';
-  return ''; // no pose rule for this exercise
-};
+import { ExerciseAnimator } from '@/components/ExerciseAnimator';
+import { voiceCoach } from '@/lib/voiceCoach';
+import {
+  buildPreExerciseBriefing,
+  buildRestCue,
+  evaluateLiveCoachingCue,
+  type CoachCue,
+} from '@/lib/coachingEngine';
 
 export function WorkoutPlayer({
   workout,
@@ -45,64 +46,175 @@ export function WorkoutPlayer({
   workout: GeneratedWorkout | null;
   onClear: () => void;
 }) {
-  const { recordWorkout, profile } = useApp();
+  const { recordWorkout, profile, onboarding } = useApp();
+
+  const exercises: NormalizedExercise[] = useMemo(
+    () =>
+      (workout?.exercises ?? []).map((ex, idx) =>
+        normalizeExercise(ex as unknown as Record<string, unknown>, idx)
+      ),
+    [workout]
+  );
 
   const [phase, setPhase] = useState<
     'ready' | 'active' | 'paused' | 'rest' | 'done'
   >('ready');
-
   const [currentIdx, setCurrentIdx] = useState(0);
+  const [currentSet, setCurrentSet] = useState(1);
   const [elapsed, setElapsed] = useState(0);
   const [restRemaining, setRestRemaining] = useState(0);
-  const [cameraOn, setCameraOn] = useState(false);
-  const [cameraError, setCameraError] = useState('');
-  const [earnedXp, setEarnedXp] = useState(0);
-  const [demoFailed, setDemoFailed] = useState(false);
+  const [restContext, setRestContext] = useState<{
+    nextExerciseIdx: number;
+    nextSet: number;
+  } | null>(null);
 
-  // Camera preview reference
+  const [cameraOn, setCameraOn] = useState(false);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [hasMultipleCameras, setHasMultipleCameras] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [showDetails, setShowDetails] = useState(false);
+  const [earnedXp, setEarnedXp] = useState(0);
+  const [coachBanner, setCoachBanner] = useState<CoachCue>({
+    text: 'Tap Start workout when you are ready.',
+    priority: 'movement',
+  });
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const exercises = workout?.exercises ?? [];
   const current = exercises[currentIdx];
-  const currentPoseKey = poseKey(current?.name ?? '');
+  const poseRule = getPoseRule(current?.poseRuleKey);
+  const coachPersonality = onboarding?.coachPersonality ?? 'Supportive bestie';
+  const coachLanguage = onboarding?.coachLanguage ?? 'English';
 
-  // -----------------------------------------
-  // POSE ANALYSIS + COACH FEEDBACK
-  // (hooks must stay above any early return)
-  // -----------------------------------------
+  // Sync voice coach settings
+  useEffect(() => {
+    voiceCoach.setLanguage(coachLanguage);
+  }, [coachLanguage]);
 
-  const { reps, feedback, score, tracking, liveRef } = usePoseAnalysis(
+  useEffect(() => {
+    voiceCoach.setEnabled(voiceEnabled);
+  }, [voiceEnabled]);
+
+  // Check if multiple cameras exist
+  useEffect(() => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    navigator.mediaDevices
+      .enumerateDevices()
+      .then((devices) => {
+        const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+        setHasMultipleCameras(videoInputs.length > 1);
+      })
+      .catch(() => {
+        setHasMultipleCameras(false);
+      });
+  }, [cameraOn]);
+
+  // Live MediaPipe pose analysis
+  const {
+    reps,
+    holdSeconds,
+    feedback,
+    issueSeverity,
+    score,
+    trackingStatus,
+    phaseLabel,
+    tempoStatus,
+    liveRef,
+  } = usePoseAnalysis(
     videoRef,
-    currentPoseKey,
+    current?.poseRuleKey ?? null,
     phase === 'active' && cameraOn
   );
 
-  // Speak coach corrections out loud
-  useEffect(() => {
-    if (!feedback || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(feedback));
-  }, [feedback]);
-
-  // Stop speech when leaving the screen
+  // Stop speech & camera on unmount
   useEffect(() => {
     return () => {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      voiceCoach.stop();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
     };
   }, []);
 
-  // Reset demo error state when the exercise changes
+  // Pre-exercise briefing when entering a new exercise/set in active phase
+  const briefedKeyRef = useRef('');
   useEffect(() => {
-    setDemoFailed(false);
-  }, [currentIdx]);
+    if (phase !== 'active' || !current) return;
+    const key = `${currentIdx}-${currentSet}`;
+    if (briefedKeyRef.current === key) return;
+    briefedKeyRef.current = key;
 
-  // -----------------------------------------
-  // TIMER
-  // -----------------------------------------
+    const briefing =
+      currentSet === 1
+        ? buildPreExerciseBriefing(current, cameraOn, !!poseRule)
+        : `Set ${currentSet} of ${current.sets} for ${current.name}. Begin when ready.`;
 
+    setCoachBanner({ text: briefing, priority: 'movement' });
+    voiceCoach.speak(briefing, 'movement', 1500);
+  }, [phase, currentIdx, currentSet, current, cameraOn, poseRule]);
+
+  // Evaluate live CV coaching cues during active exercise
+  const lastRepCueRef = useRef(0);
+  const lastHoldCueRef = useRef(0);
+
+  useEffect(() => {
+    if (phase !== 'active' || !current) return;
+
+    const cue = evaluateLiveCoachingCue({
+      exercise: current,
+      poseRule,
+      trackingStatus,
+      liveFeedback: feedback,
+      issueSeverity,
+      reps,
+      holdSeconds,
+      tempoStatus,
+      personality: coachPersonality,
+      cameraOn,
+    });
+
+    if (!cue) return;
+
+    // Avoid re-triggering the same rep/hold milestone repeatedly
+    if (cue.priority === 'progress') {
+      if (poseRule?.mode === 'hold') {
+        if (holdSeconds === lastHoldCueRef.current) return;
+        lastHoldCueRef.current = holdSeconds;
+      } else {
+        if (reps === lastRepCueRef.current) return;
+        lastRepCueRef.current = reps;
+      }
+    }
+
+    setCoachBanner(cue);
+    voiceCoach.speak(cue.text, cue.priority, cue.priority === 'setup' ? 6000 : 3800);
+  }, [
+    phase,
+    current,
+    poseRule,
+    trackingStatus,
+    feedback,
+    issueSeverity,
+    reps,
+    holdSeconds,
+    tempoStatus,
+    coachPersonality,
+    cameraOn,
+  ]);
+
+  // Reset rep/hold cue trackers when exercise or set changes
+  useEffect(() => {
+    lastRepCueRef.current = 0;
+    lastHoldCueRef.current = 0;
+  }, [currentIdx, currentSet]);
+
+  // Workout & rest timer
   useEffect(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -111,19 +223,23 @@ export function WorkoutPlayer({
 
     if (phase === 'active') {
       timerRef.current = setInterval(() => {
-        setElapsed((previous) => previous + 1);
+        setElapsed((prev) => prev + 1);
       }, 1000);
     }
 
     if (phase === 'rest') {
       timerRef.current = setInterval(() => {
-        setRestRemaining((previous) => {
-          if (previous <= 1) {
+        setRestRemaining((prev) => {
+          if (prev <= 1) {
+            if (restContext) {
+              setCurrentIdx(restContext.nextExerciseIdx);
+              setCurrentSet(restContext.nextSet);
+            }
+            setElapsed(0);
             setPhase('active');
             return 0;
           }
-
-          return previous - 1;
+          return prev - 1;
         });
       }, 1000);
     }
@@ -134,65 +250,65 @@ export function WorkoutPlayer({
         timerRef.current = null;
       }
     };
-  }, [phase]);
+  }, [phase, restContext]);
 
-  // -----------------------------------------
-  // CAMERA: KEEP VIDEO ELEMENT MOUNTED
-  // -----------------------------------------
+  // Camera start / stop / switch
+  const startCamera = useCallback(
+    async (mode: 'user' | 'environment' = facingMode) => {
+      setCameraError('');
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error(
+            'Camera is unavailable. Open the app using localhost or HTTPS.'
+          );
+        }
 
-  const startCamera = async () => {
-    setCameraError('');
+        streamRef.current?.getTracks().forEach((t) => t.stop());
 
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error(
-          'Camera is unavailable. Open the app using localhost or HTTPS.'
-        );
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: mode,
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+
+        streamRef.current = stream;
+        setFacingMode(mode);
+        setCameraOn(true);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Could not access camera.';
+        setCameraError(message);
+        setCameraOn(false);
       }
+    },
+    [facingMode]
+  );
 
-      // Ask browser for camera permission.
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'user',
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setCameraOn(false);
+    setCameraError('');
+  }, []);
 
-      // Stop any previous stream.
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+  const switchCamera = useCallback(() => {
+    const nextMode = facingMode === 'user' ? 'environment' : 'user';
+    startCamera(nextMode);
+  }, [facingMode, startCamera]);
 
-      streamRef.current = stream;
-
-      // Show the video element first.
-      setCameraOn(true);
-    } catch (error) {
-      console.error('Camera error:', error);
-
-      const message =
-        error instanceof Error ? error.message : 'Could not access camera.';
-
-      setCameraError(message);
-      setCameraOn(false);
-    }
-  };
-
-  // Attach the stream AFTER React renders the video element.
   useEffect(() => {
-    if (!cameraOn || !streamRef.current || !videoRef.current) {
-      return;
-    }
-
+    if (!cameraOn || !streamRef.current || !videoRef.current) return;
     const video = videoRef.current;
-
     video.srcObject = streamRef.current;
     video.muted = true;
     video.autoplay = true;
     video.playsInline = true;
 
-    video.play().catch((error) => {
-      console.error('Camera playback error:', error);
+    video.play().catch((err) => {
+      console.error('Camera playback error:', err);
       setCameraError('Camera opened, but preview could not start.');
     });
 
@@ -200,67 +316,15 @@ export function WorkoutPlayer({
       video.pause();
       video.srcObject = null;
     };
-  }, [cameraOn]);
+  }, [cameraOn, facingMode]);
 
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach((track) => {
-      track.stop();
-    });
-
-    streamRef.current = null;
-    setCameraOn(false);
-    setCameraError('');
-  };
-
-  // Stop camera and timer when leaving this screen.
-  useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((track) => {
-        track.stop();
-      });
-
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    };
-  }, []);
-
-  // -----------------------------------------
-  // WORKOUT CONTROLS
-  // -----------------------------------------
-
-  const handleStart = () => {
-    setPhase('active');
-    setElapsed(0);
-    setCurrentIdx(0);
-  };
-
-  const handleNext = () => {
-    if (currentIdx < exercises.length - 1) {
-      setCurrentIdx((previous) => previous + 1);
-      setElapsed(0);
-      setRestRemaining(current?.restSeconds ?? 30);
-      setPhase('rest');
-    } else {
-      completeWorkout();
-    }
-  };
-
-  const handlePrev = () => {
-    if (currentIdx > 0) {
-      setCurrentIdx((previous) => previous - 1);
-      setElapsed(0);
-      setPhase('active');
-    }
-  };
-
-  const completeWorkout = () => {
+  // Workout navigation & completion
+  const completeWorkout = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
+      timerRef.current = null;
     }
-
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-
+    voiceCoach.stop();
     stopCamera();
 
     const xp = recordWorkout({
@@ -272,19 +336,88 @@ export function WorkoutPlayer({
 
     setEarnedXp(xp);
     setPhase('done');
+  }, [recordWorkout, stopCamera, workout]);
+
+  const handleStart = () => {
+    briefedKeyRef.current = '';
+    setCurrentIdx(0);
+    setCurrentSet(1);
+    setElapsed(0);
+    setPhase('active');
+  };
+
+  const advanceAfterSetOrExercise = (skipSets = false) => {
+    if (!current) return;
+
+    const hasMoreSets = !skipSets && currentSet < current.sets;
+    const hasMoreExercises = currentIdx < exercises.length - 1;
+
+    if (!hasMoreSets && !hasMoreExercises) {
+      completeWorkout();
+      return;
+    }
+
+    const nextIdx = hasMoreSets ? currentIdx : currentIdx + 1;
+    const nextSet = hasMoreSets ? currentSet + 1 : 1;
+    const restSec = current.restSeconds || 20;
+
+    if (restSec <= 0) {
+      setCurrentIdx(nextIdx);
+      setCurrentSet(nextSet);
+      setElapsed(0);
+      setPhase('active');
+      return;
+    }
+
+    const restMsg = buildRestCue(restSec, exercises[nextIdx], nextSet, hasMoreSets);
+    setCoachBanner({ text: restMsg, priority: 'progress' });
+    voiceCoach.speak(restMsg, 'progress', 500);
+
+    setRestContext({ nextExerciseIdx: nextIdx, nextSet });
+    setRestRemaining(restSec);
+    setElapsed(0);
+    setPhase('rest');
+  };
+
+  const skipRest = () => {
+    if (restContext) {
+      setCurrentIdx(restContext.nextExerciseIdx);
+      setCurrentSet(restContext.nextSet);
+    }
+    setRestRemaining(0);
+    setElapsed(0);
+    setPhase('active');
+  };
+
+  const handlePrev = () => {
+    if (currentIdx > 0) {
+      briefedKeyRef.current = '';
+      setCurrentIdx((prev) => prev - 1);
+      setCurrentSet(1);
+      setElapsed(0);
+      setPhase('active');
+    }
+  };
+
+  const togglePause = () => {
+    if (phase === 'active') {
+      setPhase('paused');
+      voiceCoach.pause();
+    } else if (phase === 'paused') {
+      setPhase('active');
+      voiceCoach.resume();
+    }
   };
 
   const reset = () => {
+    briefedKeyRef.current = '';
     setPhase('ready');
     setCurrentIdx(0);
+    setCurrentSet(1);
     setElapsed(0);
     setRestRemaining(0);
     setEarnedXp(0);
   };
-
-  // -----------------------------------------
-  // EMPTY STATE
-  // -----------------------------------------
 
   if (!workout) {
     return (
@@ -292,7 +425,6 @@ export function WorkoutPlayer({
         <h1 className="font-display text-3xl font-bold text-white">
           Workout Player
         </h1>
-
         <EmptyState
           icon={<Dumbbell className="h-8 w-8" />}
           title="No workout loaded"
@@ -308,106 +440,154 @@ export function WorkoutPlayer({
         workout={workout}
         xp={earnedXp}
         onReset={reset}
-        onExit={onClear}
+        onExit={() => {
+          voiceCoach.stop();
+          onClear();
+        }}
         name={profile?.name ?? ''}
       />
     );
   }
 
   const exerciseDuration = current?.duration ?? 40;
-
-  const progressPct =
+  const exerciseProgressPct =
     phase === 'active'
       ? Math.min((elapsed / exerciseDuration) * 100, 100)
       : 0;
+  const workoutProgressPct =
+    exercises.length > 0
+      ? Math.round(((currentIdx + (phase === 'ready' ? 0 : 0.5)) / exercises.length) * 100)
+      : 0;
+
+  const bannerColor =
+    coachBanner.priority === 'safety'
+      ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+      : coachBanner.priority === 'form'
+      ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+      : coachBanner.priority === 'setup'
+      ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-200'
+      : 'border-lime-400/25 bg-lime-400/10 text-lime-200';
 
   return (
     <div className="space-y-5">
-
       {/* HEADER */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-white">
             {workout.title}
           </h1>
-
           <p className="text-sm text-white/50">
             {phase === 'ready'
-              ? 'Ready to begin'
-              : `Exercise ${currentIdx + 1} of ${exercises.length}`}
+              ? `${exercises.length} exercises · ${workout.estimatedMinutes} min`
+              : `Exercise ${currentIdx + 1} of ${exercises.length} · Set ${currentSet} of ${current?.sets ?? 1}`}
           </p>
         </div>
 
-        <button
-          onClick={onClear}
-          className="rounded-xl p-2 text-white/40 hover:bg-white/5 hover:text-white"
-        >
-          <X className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setVoiceEnabled((v) => !v)}
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/80 transition hover:bg-white/10"
+            title={voiceEnabled ? 'Mute voice coach' : 'Enable voice coach'}
+          >
+            {voiceEnabled ? (
+              <>
+                <Volume2 className="h-4 w-4 text-lime-300" />
+                Voice On
+              </>
+            ) : (
+              <>
+                <VolumeX className="h-4 w-4 text-white/40" />
+                Muted
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              voiceCoach.stop();
+              stopCamera();
+              onClear();
+            }}
+            aria-label="Close workout player"
+            className="rounded-xl p-2 text-white/40 hover:bg-white/5 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      {/* OVERALL WORKOUT PROGRESS */}
+      {phase !== 'ready' && (
+        <div className="space-y-1">
+          <div className="flex justify-between text-[11px] text-white/40">
+            <span>Workout Progress</span>
+            <span>{workoutProgressPct}%</span>
+          </div>
+          <ProgressBar value={workoutProgressPct} />
+        </div>
+      )}
 
-        {/* LEFT: EXERCISE DEMO AND DETAILS */}
-        <div className="space-y-4">
-
+      {/* MAIN DUAL-PANE WORKSPACE */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* LEFT / PRIMARY: ANIMATED TRAINER & EXERCISE GUIDE */}
+        <div className="space-y-4 lg:col-span-7">
           <Card className="relative overflow-hidden">
-
-            {/* PERSONAL COACH (squat, push-up, neck tilt) OR STOCK VIDEO */}
-            <div className="relative flex h-64 items-center justify-center bg-ink-950 lg:h-80">
-
-              {current &&
-                (currentPoseKey ? (
-                  <PersonalCoach
-                    kind={currentPoseKey}
-                    liveRef={liveRef}
-                    name={profile?.name ?? ''}
-                  />
-                ) : (
-                  <ExerciseDemo
-                    exercise={current}
-                    active={phase === 'active'}
-                    failed={demoFailed}
-                    onVideoError={() => setDemoFailed(true)}
-                    onVideoLoad={() => setDemoFailed(false)}
-                  />
-                ))}
-
-              {phase === 'rest' && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-ink-950/80 backdrop-blur-sm">
-                  <Timer className="h-10 w-10 text-violet-400" />
-
-                  <p className="mt-3 font-display text-5xl font-bold text-violet-300">
-                    {restRemaining}
-                  </p>
-
-                  <p className="text-sm text-white/50">
-                    Rest seconds remaining
-                  </p>
-                </div>
+            <div className="relative min-h-[300px] lg:min-h-[380px]">
+              {current && (
+                <ExerciseAnimator
+                  exercise={current}
+                  autoPlay={phase !== 'paused'}
+                  externalPaused={phase === 'paused' || phase === 'rest'}
+                  trainerName={profile?.name}
+                />
               )}
 
+              {phase === 'rest' && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-ink-950/90 p-6 text-center backdrop-blur-md">
+                  <Timer className="h-10 w-10 text-violet-400" />
+                  <p className="mt-3 font-display text-5xl font-bold text-violet-300">
+                    {restRemaining}s
+                  </p>
+                  <p className="mt-1 text-sm text-white/60">
+                    Rest &amp; recover
+                  </p>
+                  {restContext && exercises[restContext.nextExerciseIdx] && (
+                    <p className="mt-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs text-white/80">
+                      Up next:{' '}
+                      <span className="font-semibold text-lime-300">
+                        {exercises[restContext.nextExerciseIdx].name}
+                      </span>{' '}
+                      (Set {restContext.nextSet})
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={skipRest}
+                    className="btn-ghost mt-4 py-2 text-xs"
+                  >
+                    Skip rest
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* EXERCISE INFORMATION */}
+            {/* EXERCISE DETAILS */}
             <div className="p-5">
-
               {phase === 'ready' ? (
-                <div className="py-4 text-center">
-
+                <div className="py-3 text-center">
                   <h2 className="font-display text-xl font-semibold text-white">
                     {workout.title}
                   </h2>
-
                   <p className="mt-1 text-sm text-white/50">
-                    {workout.estimatedMinutes} min · {workout.intensity} intensity
+                    {workout.estimatedMinutes} min · {workout.intensity} intensity · {exercises.length} exercises
                   </p>
-
-                  <p className="mt-3 text-sm text-white/60">
-                    {exercises.length} exercises ahead
+                  <p className="mt-2 text-xs text-white/45">
+                    Enable your camera on the right for live AI form coaching, or follow the animated trainer directly.
                   </p>
-
                   <button
+                    type="button"
                     onClick={handleStart}
                     className="btn-primary mx-auto mt-5"
                   >
@@ -422,44 +602,74 @@ export function WorkoutPlayer({
                       <h2 className="font-display text-xl font-semibold text-white">
                         {current.name}
                       </h2>
-
                       <div className="mt-1.5 flex flex-wrap gap-2">
                         <span className="chip bg-lime-400/10 text-lime-300">
-                          {current.sets} sets × {current.reps}
+                          Set {currentSet}/{current.sets} · {current.reps}
                         </span>
-
-                        {current.duration && (
-                          <span className="chip bg-white/5 text-white/60">
-                            {current.duration}s
-                          </span>
-                        )}
-
+                        <span className="chip bg-white/5 text-white/60">
+                          {current.difficulty}
+                        </span>
                         <span className="chip bg-violet-500/10 text-violet-300">
                           {current.restSeconds}s rest
                         </span>
                       </div>
                     </div>
 
-                    {phase === 'active' && (
-                      <span className="font-display text-2xl font-bold text-lime-300">
-                        {elapsed}s
-                      </span>
-                    )}
+                    <span className="font-display text-2xl font-bold text-lime-300">
+                      {elapsed}s
+                    </span>
                   </div>
 
-                  <p className="mt-3 text-sm text-white/60">
+                  <p className="mt-3 text-sm leading-relaxed text-white/70">
                     {current.instructions}
                   </p>
 
                   {phase === 'active' && (
-                    <ProgressBar
-                      value={progressPct}
-                      className="mt-4"
-                    />
+                    <ProgressBar value={exerciseProgressPct} className="mt-4" />
+                  )}
+
+                  {/* Collapsible Form & Safety Details */}
+                  <button
+                    type="button"
+                    onClick={() => setShowDetails((s) => !s)}
+                    className="mt-3 flex items-center gap-1.5 text-xs font-medium text-white/50 hover:text-white/80"
+                  >
+                    {showDetails ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                    {showDetails ? 'Hide form & safety guide' : 'View form, tempo & safety guide'}
+                  </button>
+
+                  {showDetails && (
+                    <div className="mt-3 space-y-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs text-white/65">
+                      <p>
+                        <span className="font-semibold text-white/85">Tempo:</span>{' '}
+                        {current.movementTempo}
+                      </p>
+                      <p>
+                        <span className="font-semibold text-white/85">Setup:</span>{' '}
+                        {current.setupInstructions}
+                      </p>
+                      <p>
+                        <span className="font-semibold text-white/85">Camera angle:</span>{' '}
+                        {current.cameraPositionInstructions}
+                      </p>
+                      {current.commonMistakes.length > 0 && (
+                        <p>
+                          <span className="font-semibold text-amber-300">Avoid:</span>{' '}
+                          {current.commonMistakes.join(' · ')}
+                        </p>
+                      )}
+                      <p className="flex items-start gap-1.5 text-amber-200/80">
+                        <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        {current.safetyInstructions}
+                      </p>
+                    </div>
                   )}
                 </>
               ) : null}
-
             </div>
           </Card>
 
@@ -468,11 +678,10 @@ export function WorkoutPlayer({
             <p className="mb-3 text-xs font-medium uppercase tracking-wider text-white/40">
               Workout queue
             </p>
-
             <div className="space-y-1.5">
-              {exercises.map((exercise, index) => (
+              {exercises.map((ex, index) => (
                 <div
-                  key={index}
+                  key={`${ex.name}-${index}`}
                   className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
                     index === currentIdx
                       ? 'bg-lime-400/10 text-lime-300'
@@ -482,19 +691,11 @@ export function WorkoutPlayer({
                   }`}
                 >
                   <span className="flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold">
-                    {index < currentIdx ? (
-                      <Check className="h-3 w-3" />
-                    ) : (
-                      index + 1
-                    )}
+                    {index < currentIdx ? <Check className="h-3 w-3" /> : index + 1}
                   </span>
-
-                  <span className="flex-1 truncate">
-                    {exercise.name}
-                  </span>
-
-                  <span className="text-xs text-white/30">
-                    {exercise.sets}×{exercise.reps}
+                  <span className="flex-1 truncate">{ex.name}</span>
+                  <span className="text-xs text-white/35">
+                    {ex.sets}×{ex.reps}
                   </span>
                 </div>
               ))}
@@ -502,135 +703,174 @@ export function WorkoutPlayer({
           </Card>
         </div>
 
-        {/* RIGHT: LIVE CAMERA */}
-        <div className="space-y-4">
-
+        {/* RIGHT / SECONDARY: LIVE CAMERA + AI COACH + CONTROLS */}
+        <div className="space-y-4 lg:col-span-5">
           <Card className="overflow-hidden">
-
-            <div className="relative flex h-64 items-center justify-center overflow-hidden bg-black lg:h-80">
-
-              {/* IMPORTANT: VIDEO IS ALWAYS MOUNTED */}
+            {/* CAMERA STAGE */}
+            <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-black lg:min-h-[340px]">
               <video
                 ref={videoRef}
                 autoPlay
                 muted
                 playsInline
                 className={`absolute inset-0 h-full w-full object-cover ${
-                  cameraOn ? 'block' : 'hidden'
-                }`}
+                  facingMode === 'user' ? '-scale-x-100' : ''
+                } ${cameraOn ? 'block' : 'hidden'}`}
               />
 
-              {/* SKELETON OVERLAY */}
               {cameraOn && (
                 <PoseOverlay
                   videoRef={videoRef}
                   liveRef={liveRef}
-                  hasIssue={!!feedback && feedback !== 'Good rep!'}
+                  mirrored={facingMode === 'user'}
                 />
               )}
 
               {!cameraOn && (
-                <div className="flex flex-col items-center gap-3 text-white/30">
-                  <Video className="h-12 w-12" />
-
-                  <p className="text-sm">Your live camera preview</p>
-
-                  <p className="text-xs text-white/20">
-                    Enable camera to see yourself while exercising
+                <div className="flex flex-col items-center gap-2.5 p-6 text-center text-white/40">
+                  <Video className="h-11 w-11 text-white/25" />
+                  <p className="text-sm font-medium text-white/75">
+                    Live Camera Preview
+                  </p>
+                  <p className="max-w-xs text-xs text-white/45">
+                    {current?.cameraPositionInstructions ??
+                      'Enable your camera to get real-time form feedback and rep counting.'}
                   </p>
                 </div>
               )}
 
               {cameraOn && (
-                <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-rose-500/20 px-2.5 py-1 text-xs text-rose-300">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
-                  LIVE
+                <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
+                  <span className="flex items-center gap-1.5 rounded-full bg-rose-500/25 px-2.5 py-1 text-[11px] font-medium text-rose-200 backdrop-blur-md">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
+                    LIVE
+                  </span>
+
+                  <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] text-white/80 backdrop-blur-md">
+                    {!poseRule
+                      ? 'Demo Only'
+                      : trackingStatus === 'tracking'
+                      ? `Tracking · ${phaseLabel}`
+                      : trackingStatus === 'framing'
+                      ? 'Adjust framing'
+                      : trackingStatus === 'loading'
+                      ? 'Loading AI...'
+                      : 'No pose detected'}
+                  </span>
                 </div>
               )}
 
-              {/* COACH FEEDBACK CAPTION */}
-              {cameraOn && feedback && (
-                <div className="absolute inset-x-0 bottom-0 z-10 bg-black/60 p-2 text-center text-sm text-white">
-                  {feedback}
-                </div>
+              {cameraOn && hasMultipleCameras && (
+                <button
+                  type="button"
+                  onClick={switchCamera}
+                  aria-label="Switch camera"
+                  className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1.5 text-[11px] text-white/85 backdrop-blur-md hover:bg-black/80"
+                >
+                  <SwitchCamera className="h-3.5 w-3.5" />
+                  Flip
+                </button>
               )}
-
             </div>
 
-            <div className="p-4">
-
+            <div className="space-y-3 p-4">
+              {/* CAMERA ACTIONS */}
               <div className="flex gap-2">
-
                 {!cameraOn ? (
                   <button
-                    onClick={startCamera}
-                    className="btn-ghost flex-1"
+                    type="button"
+                    onClick={() => startCamera()}
+                    className="btn-ghost flex-1 py-2.5 text-sm"
                   >
                     <Camera className="h-4 w-4" />
                     Start camera
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={stopCamera}
-                    className="btn-ghost flex-1"
+                    className="btn-ghost flex-1 py-2.5 text-sm"
                   >
                     <CameraOff className="h-4 w-4" />
                     Stop camera
                   </button>
                 )}
-
               </div>
 
               {cameraError && (
-                <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-500/20 bg-rose-500/5 p-3 text-xs text-rose-300">
+                <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-200">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>{cameraError}</p>
                 </div>
               )}
 
-              {/* LIVE FORM TRACKING STATUS */}
-              <div className="mt-3 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 text-center">
-                <Sparkles className="mx-auto mb-1 h-4 w-4 text-violet-400" />
+              {/* LIVE METRICS */}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-white/5 bg-white/[0.03] p-2.5">
+                  <p className="text-[10px] uppercase tracking-wider text-white/40">
+                    {poseRule?.mode === 'hold' ? 'Hold' : 'Reps'}
+                  </p>
+                  <p className="mt-0.5 font-display text-lg font-bold text-lime-300">
+                    {poseRule
+                      ? poseRule.mode === 'hold'
+                        ? `${holdSeconds}s`
+                        : reps
+                      : '—'}
+                  </p>
+                </div>
 
-                {!currentPoseKey ? (
-                  <p className="text-xs text-white/50">
-                    Form tracking isn't available for this exercise yet.
+                <div className="rounded-xl border border-white/5 bg-white/[0.03] p-2.5">
+                  <p className="text-[10px] uppercase tracking-wider text-white/40">
+                    Form
                   </p>
-                ) : !cameraOn ? (
-                  <p className="text-xs text-white/50">
-                    Start the camera to get live form feedback.
+                  <p className="mt-0.5 font-display text-lg font-bold text-cyan-300">
+                    {poseRule && cameraOn ? `${score}%` : '—'}
                   </p>
-                ) : (
-                  <p className="text-xs font-medium text-violet-300">
-                    {tracking
-                      ? 'Tracking you ✅'
-                      : 'Step back so your full body is visible'}
-                    {' · '}Reps: {reps} · Form: {score}%
+                </div>
+
+                <div className="rounded-xl border border-white/5 bg-white/[0.03] p-2.5">
+                  <p className="text-[10px] uppercase tracking-wider text-white/40">
+                    Set
+                  </p>
+                  <p className="mt-0.5 font-display text-lg font-bold text-white">
+                    {currentSet}/{current?.sets ?? 1}
+                  </p>
+                </div>
+              </div>
+
+              {/* AI COACH BANNER */}
+              <div className={`rounded-xl border p-3 ${bannerColor}`}>
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  AI Coach
+                </div>
+                <p className="text-xs leading-relaxed">{coachBanner.text}</p>
+                {!poseRule && (
+                  <p className="mt-1.5 text-[11px] text-white/50">
+                    Automated form analysis is limited for this movement — follow the animated trainer and voice cues.
                   </p>
                 )}
               </div>
-
             </div>
           </Card>
 
           {/* PLAYER CONTROLS */}
           {phase !== 'ready' && (
             <Card className="p-4">
-
               <div className="grid grid-cols-4 gap-2">
-
                 <button
+                  type="button"
                   onClick={handlePrev}
                   disabled={currentIdx === 0}
+                  aria-label="Previous exercise"
                   className="btn-ghost py-3 disabled:opacity-30"
                 >
                   <SkipBack className="h-4 w-4" />
                 </button>
 
                 <button
-                  onClick={() =>
-                    setPhase(phase === 'active' ? 'paused' : 'active')
-                  }
+                  type="button"
+                  onClick={togglePause}
                   className="btn-primary col-span-2"
                 >
                   {phase === 'active' ? (
@@ -647,159 +887,37 @@ export function WorkoutPlayer({
                 </button>
 
                 <button
-                  onClick={handleNext}
+                  type="button"
+                  onClick={() => advanceAfterSetOrExercise(true)}
+                  aria-label="Next exercise"
                   className="btn-ghost py-3"
                 >
                   <SkipForward className="h-4 w-4" />
                 </button>
-
               </div>
 
+              {current && currentSet < current.sets && phase === 'active' && (
+                <button
+                  type="button"
+                  onClick={() => advanceAfterSetOrExercise(false)}
+                  className="mt-2 w-full rounded-xl border border-cyan-400/25 bg-cyan-400/5 py-2.5 text-sm font-medium text-cyan-200 transition-colors hover:bg-cyan-400/10"
+                >
+                  Complete Set {currentSet} &amp; Rest
+                </button>
+              )}
+
               <button
+                type="button"
                 onClick={completeWorkout}
                 className="mt-2 w-full rounded-xl border border-lime-400/20 py-2.5 text-sm font-medium text-lime-300 transition-colors hover:bg-lime-400/5"
               >
                 <Check className="mr-1 inline h-4 w-4" />
                 Finish workout
               </button>
-
             </Card>
           )}
-
         </div>
       </div>
-    </div>
-  );
-}
-
-// -----------------------------------------
-// STOCK EXERCISE VIDEO (for exercises without a personal coach)
-// -----------------------------------------
-
-function getExerciseVideo(exercise: Exercise): string {
-  const name = exercise.name.toLowerCase();
-
-  if (name.includes('jump')) {
-    return '/exercises/jumping-jacks.mp4';
-  }
-
-  if (name.includes('squat')) {
-    return '/exercises/squat.mp4';
-  }
-
-  if (name.includes('lunge')) {
-    return '/exercises/lunge.mp4';
-  }
-
-  if (name.includes('plank')) {
-    return '/exercises/plank.mp4';
-  }
-
-  if (name.includes('push')) {
-    return '/exercises/push-up.mp4';
-  }
-
-  if (name.includes('neck')) {
-    return '/exercises/necktilt.mp4';
-  }
-
-  if (name.includes('stretch') || name.includes('mobility')) {
-    return '/exercises/stretch.mp4';
-  }
-
-  if (name.includes('yoga')) {
-    return '/exercises/yoga.mp4';
-  }
-
-  return '/exercises/default.mp4';
-}
-
-function ExerciseDemo({
-  exercise,
-  active,
-  failed,
-  onVideoError,
-  onVideoLoad,
-}: {
-  exercise: Exercise;
-  active: boolean;
-  failed: boolean;
-  onVideoError: () => void;
-  onVideoLoad: () => void;
-}) {
-  const videoSrc = getExerciseVideo(exercise);
-  const name = exercise.name.toLowerCase();
-
-  const isJump = name.includes('jump');
-  const isSquat = name.includes('squat') || name.includes('lunge');
-  const isPlank = name.includes('plank') || name.includes('push');
-  const isStretch =
-    name.includes('stretch') ||
-    name.includes('mobility') ||
-    name.includes('yoga') ||
-    name.includes('neck');
-
-  return (
-    <div className="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-ink-800 to-ink-950">
-
-      {!failed ? (
-        <video
-          key={videoSrc}
-          src={videoSrc}
-          autoPlay
-          muted
-          loop
-          playsInline
-          controls
-          onError={onVideoError}
-          onLoadedData={onVideoLoad}
-          className="h-full w-full object-contain"
-        />
-      ) : (
-        <div className="flex flex-col items-center gap-4 text-center">
-
-          <div
-            className={`relative flex h-32 w-32 items-center justify-center ${
-              active ? 'animate-float' : ''
-            }`}
-          >
-            <div
-              className={`absolute inset-0 rounded-full ${
-                active
-                  ? 'animate-pulse-ring bg-lime-400/10'
-                  : 'bg-white/5'
-              }`}
-            />
-
-            <div className="flex h-24 w-24 items-center justify-center rounded-full bg-white/5">
-              {isJump && <span className="text-5xl">🤸</span>}
-              {isSquat && <span className="text-5xl">🦵</span>}
-              {isPlank && <span className="text-5xl">💪</span>}
-              {isStretch && <span className="text-5xl">🧘</span>}
-
-              {!isJump && !isSquat && !isPlank && !isStretch && (
-                <Dumbbell className="h-12 w-12 text-lime-300" />
-              )}
-            </div>
-          </div>
-
-          <div>
-            <p className="font-semibold text-white">
-              {exercise.name}
-            </p>
-
-            <p className="mt-1 text-xs text-white/40">
-              Exercise demo video not added yet
-            </p>
-          </div>
-
-        </div>
-      )}
-
-      <div className="absolute bottom-3 left-3 rounded-full bg-black/50 px-3 py-1 text-xs text-white/70">
-        {active ? 'Exercise in progress' : 'Exercise demonstration'}
-      </div>
-
     </div>
   );
 }
@@ -823,10 +941,8 @@ function CompletionScreen({
 }) {
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center text-center animate-scale-in">
-
       <div className="relative mb-6">
         <div className="absolute inset-0 animate-pulse-ring rounded-full bg-lime-400/20" />
-
         <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-lime-400 text-ink-950 shadow-glow">
           <PartyPopper className="h-12 w-12" />
         </div>
@@ -841,7 +957,6 @@ function CompletionScreen({
       </p>
 
       <div className="mt-6 grid w-full max-w-md grid-cols-3 gap-3">
-
         <Card className="p-4">
           <p className="text-xs text-white/40">Duration</p>
           <p className="font-display text-xl font-bold text-white">
@@ -852,9 +967,7 @@ function CompletionScreen({
 
         <Card className="p-4">
           <p className="text-xs text-white/40">XP earned</p>
-          <p className="font-display text-xl font-bold text-lime-300">
-            +{xp}
-          </p>
+          <p className="font-display text-xl font-bold text-lime-300">+{xp}</p>
         </Card>
 
         <Card className="p-4">
@@ -863,21 +976,18 @@ function CompletionScreen({
             {workout.exercises.length}
           </p>
         </Card>
-
       </div>
 
       <div className="mt-8 flex gap-3">
-
-        <button onClick={onReset} className="btn-ghost">
+        <button type="button" onClick={onReset} className="btn-ghost">
           <RotateCcw className="h-4 w-4" />
           Do it again
         </button>
 
-        <button onClick={onExit} className="btn-primary">
+        <button type="button" onClick={onExit} className="btn-primary">
           <Check className="h-4 w-4" />
           Back to workouts
         </button>
-
       </div>
     </div>
   );

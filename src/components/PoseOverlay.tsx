@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import type { MutableRefObject, RefObject } from 'react';
-import type { Live } from '@/components/PersonalCoach';
+import type { RefObject } from 'react';
+import type { LivePoseData } from '@/hooks/usePoseAnalysis';
 
 const BONES: [number, number][] = [
   [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
@@ -14,15 +14,15 @@ const JOINTS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 export function PoseOverlay({
   videoRef,
   liveRef,
-  hasIssue,
+  mirrored = false,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
-  liveRef: MutableRefObject<Live>;
-  hasIssue: boolean;
+  liveRef: RefObject<LivePoseData>;
+  mirrored?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const issueRef = useRef(hasIssue);
-  issueRef.current = hasIssue;
+  const mirroredRef = useRef(mirrored);
+  mirroredRef.current = mirrored;
 
   useEffect(() => {
     let raf = 0;
@@ -35,43 +35,61 @@ export function PoseOverlay({
       if (canvas && video && ctx && video.videoWidth) {
         const cw = canvas.clientWidth;
         const ch = canvas.clientHeight;
-        if (canvas.width !== cw) canvas.width = cw;
-        if (canvas.height !== ch) canvas.height = ch;
+        if (cw > 0 && ch > 0) {
+          if (canvas.width !== cw) canvas.width = cw;
+          if (canvas.height !== ch) canvas.height = ch;
 
-        ctx.clearRect(0, 0, cw, ch);
-        const pts = liveRef.current.pts;
+          ctx.clearRect(0, 0, cw, ch);
+          const live = liveRef.current;
+          const pts = live?.pts;
 
-        if (pts) {
-          // match the object-cover scaling of the <video>
-          const scale = Math.max(cw / video.videoWidth, ch / video.videoHeight);
-          const offX = (cw - video.videoWidth * scale) / 2;
-          const offY = (ch - video.videoHeight * scale) / 2;
-          const px = (p: { x: number; y: number }): [number, number] => [
-            p.x * video.videoWidth * scale + offX,
-            p.y * video.videoHeight * scale + offY,
-          ];
+          if (pts) {
+            const scale = Math.max(cw / video.videoWidth, ch / video.videoHeight);
+            const offX = (cw - video.videoWidth * scale) / 2;
+            const offY = (ch - video.videoHeight * scale) / 2;
 
-          const color = issueRef.current ? '#fbbf24' : '#a3e635';
-          ctx.strokeStyle = color;
-          ctx.fillStyle = color;
-          ctx.lineWidth = 4;
-          ctx.lineCap = 'round';
+            const px = (p: { x: number; y: number }): [number, number] => {
+              const nx = mirroredRef.current ? 1 - p.x : p.x;
+              return [
+                nx * video.videoWidth * scale + offX,
+                p.y * video.videoHeight * scale + offY,
+              ];
+            };
 
-          BONES.forEach(([a, b]) => {
-            const pa = px(pts[a]);
-            const pb = px(pts[b]);
-            ctx.beginPath();
-            ctx.moveTo(pa[0], pa[1]);
-            ctx.lineTo(pb[0], pb[1]);
-            ctx.stroke();
-          });
+            const color =
+              live.severity === 'safety'
+                ? '#fb7185'
+                : !live.goodForm
+                ? '#fbbf24'
+                : '#a3e635';
 
-          JOINTS.forEach((i) => {
-            const p = px(pts[i]);
-            ctx.beginPath();
-            ctx.arc(p[0], p[1], 5, 0, Math.PI * 2);
-            ctx.fill();
-          });
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+
+            for (const [a, b] of BONES) {
+              const la = pts[a];
+              const lb = pts[b];
+              if (!la || !lb) continue;
+              if ((la.visibility ?? 0) < 0.35 || (lb.visibility ?? 0) < 0.35) continue;
+              const pa = px(la);
+              const pb = px(lb);
+              ctx.beginPath();
+              ctx.moveTo(pa[0], pa[1]);
+              ctx.lineTo(pb[0], pb[1]);
+              ctx.stroke();
+            }
+
+            for (const i of JOINTS) {
+              const lj = pts[i];
+              if (!lj || (lj.visibility ?? 0) < 0.35) continue;
+              const p = px(lj);
+              ctx.beginPath();
+              ctx.arc(p[0], p[1], 4.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
         }
       }
 

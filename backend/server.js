@@ -72,35 +72,65 @@ async function generateWithGemini(prompt) {
 }
 
 // -----------------------------------------
-// 2. WORKOUT VALIDATION
+// 2. WORKOUT PARSING & NORMALIZATION
 // -----------------------------------------
 
-function validateWorkout(workout) {
-  if (
-    !workout ||
-    typeof workout.title !== "string" ||
-    typeof workout.estimatedMinutes !== "number" ||
-    typeof workout.intensity !== "string" ||
-    typeof workout.whySelected !== "string" ||
-    !Array.isArray(workout.exercises) ||
-    typeof workout.safetyNote !== "string"
-  ) {
+function extractJsonObject(rawText) {
+  if (typeof rawText !== "string") {
+    throw new Error("Gemini returned non-text response.");
+  }
+
+  const trimmed = rawText.trim();
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
+
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    throw new Error("Could not parse JSON from Gemini response.");
+  }
+}
+
+function normalizeWorkoutResponse(workout) {
+  if (!workout || typeof workout !== "object" || !Array.isArray(workout.exercises) || workout.exercises.length === 0) {
     throw new Error("Invalid workout structure.");
   }
 
-  for (const exercise of workout.exercises) {
-    if (
-      typeof exercise.name !== "string" ||
-      typeof exercise.instructions !== "string" ||
-      typeof exercise.sets !== "number" ||
-      typeof exercise.reps !== "string" ||
-      typeof exercise.restSeconds !== "number"
-    ) {
-      throw new Error("Invalid exercise structure.");
-    }
-  }
+  const exercises = workout.exercises.map((ex, idx) => {
+    const o = ex && typeof ex === "object" ? ex : {};
+    const name = String(o.exerciseName || o.name || `Exercise ${idx + 1}`).trim();
+    const sets = Math.max(1, Math.min(10, Number(o.sets) || 2));
+    const reps = String(o.reps || "10").trim();
+    const restSeconds = Math.max(0, Math.min(180, Number(o.restSeconds ?? o.restDuration) || 30));
 
-  return workout;
+    return {
+      ...o,
+      name,
+      exerciseName: name,
+      sets,
+      reps,
+      instructions: String(o.instructions || "Perform the movement smoothly with controlled breathing.").trim(),
+      restSeconds,
+      restDuration: restSeconds,
+    };
+  });
+
+  return {
+    title: String(workout.title || "Your FITADAPT Workout").trim(),
+    estimatedMinutes: Math.max(5, Math.min(90, Number(workout.estimatedMinutes) || 20)),
+    intensity: String(workout.intensity || "Moderate").trim(),
+    whySelected: String(workout.whySelected || "Personalized to your current energy, recovery, and goals.").trim(),
+    exercises,
+    safetyNote: String(
+      workout.safetyNote ||
+        "Work within a comfortable range and stop if you experience pain, dizziness, or unusual discomfort."
+    ).trim(),
+  };
 }
 
 // -----------------------------------------
@@ -325,10 +355,30 @@ Return ONLY valid JSON in this exact structure:
   "exercises": [
     {
       "name": "Exercise name",
+      "exerciseName": "Exercise name",
       "sets": 3,
       "reps": "12",
+      "duration": 40,
       "instructions": "Clear exercise instructions",
-      "restSeconds": 30
+      "restSeconds": 30,
+      "restDuration": 30,
+      "equipment": "Bodyweight",
+      "difficulty": "Beginner",
+      "movementCategory": "squat | hinge | push | pull | lunge | core | cardio | mobility | isolation | isometric",
+      "startingPosition": "Clear starting posture",
+      "bodyOrientation": "side | front | floor-side | floor-front",
+      "movementPhases": [
+        { "name": "Phase name", "cue": "Short coaching cue" }
+      ],
+      "movementDirection": "Direction of movement",
+      "movementTempo": "2-1-1",
+      "targetJoints": ["knees", "hips"],
+      "alignmentRequirements": ["Keep back neutral"],
+      "safetyInstructions": "Relevant safety guidance",
+      "cameraPositionInstructions": "Where to place the camera for best view",
+      "setupInstructions": "How to set up before starting",
+      "commonMistakes": ["Common mistake to avoid"],
+      "coachingCues": ["Short encouraging form cue"]
     }
   ],
   "safetyNote": "Relevant safety guidance"
@@ -355,9 +405,8 @@ IMPORTANT RULES:
     // Try Gemini first
     const result = await generateWithGemini(prompt);
 
-    const workout = validateWorkout(
-      JSON.parse(result)
-    );
+    const parsed = extractJsonObject(result);
+    const workout = normalizeWorkoutResponse(parsed);
 
     console.log("Gemini workout successfully generated!");
 

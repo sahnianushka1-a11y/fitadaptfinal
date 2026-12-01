@@ -1,5 +1,6 @@
 
 import type { GeneratedWorkout, OnboardingData } from '@/types';
+import { normalizeWorkout } from '@/lib/exerciseNormalizer';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
 
@@ -61,39 +62,22 @@ export interface WorkoutResponse {
   offline?: boolean;
 }
 
-function looksLikeBackendShape(obj: unknown): obj is GeneratedWorkout {
-  if (!obj || typeof obj !== 'object') return false;
-
-  const o = obj as Record<string, unknown>;
-
-  return (
-    typeof o.title === 'string' &&
-    typeof o.estimatedMinutes === 'number' &&
-    typeof o.intensity === 'string' &&
-    typeof o.whySelected === 'string' &&
-    Array.isArray(o.exercises) &&
-    typeof o.safetyNote === 'string'
-  );
-}
-
 function extractWorkout(payload: unknown): GeneratedWorkout | null {
   if (!payload || typeof payload !== 'object') return null;
 
   const o = payload as Record<string, unknown>;
+  const source = typeof o.source === 'string' ? o.source : undefined;
 
-  if (looksLikeBackendShape(o)) return o as GeneratedWorkout;
+  const candidate =
+    o.workout && typeof o.workout === 'object'
+      ? o.workout
+      : o.data && typeof o.data === 'object'
+      ? o.data
+      : o;
 
-  if (o.workout && typeof o.workout === 'object' &&
-      looksLikeBackendShape(o.workout)) {
-    return o.workout;
-  }
-
-  if (o.data && typeof o.data === 'object' &&
-      looksLikeBackendShape(o.data)) {
-    return o.data;
-  }
-
-  return null;
+  const normalized = normalizeWorkout(candidate);
+  if (!normalized) return null;
+  return source ? { ...normalized, source } : normalized;
 }
 
 export async function generateWorkout(
