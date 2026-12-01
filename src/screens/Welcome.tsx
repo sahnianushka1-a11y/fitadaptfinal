@@ -1,9 +1,13 @@
-import { useState } from 'react';
-import { Dumbbell, Sparkles, ArrowRight, Zap, Brain, Heart } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { ArrowRight, Sparkles, X } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { FitadaptOpening } from '@/components/opening/FitadaptOpening';
 
 export function Welcome() {
   const { setProfile } = useApp();
+  const [introDone, setIntroDone] = useState(false);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
+  const [showJoinModal, setShowJoinModal] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
@@ -11,7 +15,7 @@ export function Welcome() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Tell us your name — your coach needs something to yell.');
+      setError('Tell us your name — your coach needs something to cheer for.');
       return;
     }
     if (!email.trim() || !email.includes('@')) {
@@ -26,84 +30,197 @@ export function Welcome() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-ink-950">
-      <div className="absolute inset-0 bg-radial-glow" />
-      <div className="absolute -top-40 -right-40 h-96 w-96 rounded-full bg-violet-600/20 blur-3xl" />
-      <div className="absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-lime-400/10 blur-3xl" />
-
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-        <div className="mb-10 flex items-center gap-3 animate-fade-in">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-lime-400 text-ink-950 shadow-glow">
-            <Dumbbell className="h-6 w-6" strokeWidth={2.5} />
-          </div>
-          <span className="font-display text-2xl font-bold tracking-tight">FITADAPT</span>
-        </div>
-
-        <div className="animate-fade-up">
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-lime-400/20 bg-lime-400/5 px-3 py-1 text-xs font-medium text-lime-300">
-            <Sparkles className="h-3.5 w-3.5" /> AI-powered adaptive fitness
-          </div>
-          <h1 className="font-display text-4xl font-bold leading-tight text-balance">
-            Your fitness era.
-            <br />
-            <span className="gradient-text">Your rules.</span>
-          </h1>
-          <p className="mt-3 text-white/60 leading-relaxed">
-            A fitness coach that actually understands your schedule, energy and excuses.
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-10 space-y-4 animate-fade-up" style={{ animationDelay: '0.1s' }}>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-white/70">Your name</label>
-            <input
-              value={name}
-              onChange={(e) => { setName(e.target.value); setError(''); }}
-              placeholder="e.g. Aarav"
-              className="w-full rounded-2xl border border-white/10 bg-ink-850/60 px-4 py-3.5 text-white placeholder-white/30 outline-none transition-all focus:border-lime-400/50 focus:bg-ink-850 focus:ring-2 focus:ring-lime-400/20"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-white/70">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => { setEmail(e.target.value); setError(''); }}
-              placeholder="you@example.com"
-              className="w-full rounded-2xl border border-white/10 bg-ink-850/60 px-4 py-3.5 text-white placeholder-white/30 outline-none transition-all focus:border-lime-400/50 focus:bg-ink-850 focus:ring-2 focus:ring-lime-400/20"
-            />
-          </div>
-
-          {error && (
-            <p className="text-sm text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2 animate-fade-in">
-              {error}
-            </p>
-          )}
-
-          <button type="submit" className="btn-primary w-full text-base group">
-            Let's go
-            <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+    <div className="relative min-h-screen bg-[#050505] text-[#fff9f1]">
+      {/* CINEMATIC OPENING INTRO */}
+      {!introDone && (
+        <div className="fixed inset-0 z-50">
+          <FitadaptOpening onComplete={finishIntro} />
+          <button
+            type="button"
+            onClick={finishIntro}
+            className="absolute bottom-6 right-6 z-40 rounded-full border border-[#fff9f1]/30 bg-[#050505]/60 px-5 py-2 text-sm font-medium text-[#fff9f1] backdrop-blur-md transition-colors hover:bg-[#fff9f1] hover:text-[#050505]"
+          >
+            Skip intro
           </button>
-        </form>
+        </div>
+      )}
 
-        <div className="mt-12 grid grid-cols-3 gap-3 animate-fade-up" style={{ animationDelay: '0.2s' }}>
+      {/* TOP NAV */}
+      <header className="fixed inset-x-0 top-0 z-30 border-b border-[#fff9f1]/10 bg-[#050505]/70 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <span className="font-display text-xl font-bold tracking-tight text-[#fff9f1]">
+            FIT<span className="text-[#f45b16]">ADAPT</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowJoinModal(true)}
+            className="rounded-full bg-[#f45b16] px-5 py-2 text-sm font-semibold text-[#fff9f1] transition hover:bg-[#ff451f]"
+          >
+            Join Now
+          </button>
+        </div>
+      </header>
+
+      {/* HERO */}
+      <section className="relative flex min-h-screen items-end overflow-hidden bg-[#050505]">
+        <img
+          src="/site/hero-runner.png"
+          alt="Silhouette of a woman sprinting against a glowing orange sky"
+          className="absolute inset-0 h-full w-full object-cover object-[70%_center]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#050505]/80 via-[#050505]/30 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#050505] to-transparent" />
+
+        <div className="relative mx-auto w-full max-w-6xl px-6 pb-20 pt-32 md:pb-28">
+          <p className="mb-4 font-display text-xs tracking-[0.3em] text-[#fff9f1]/70">
+            UR FITNESS ERA, UR RULES.
+          </p>
+          <h1 className="max-w-2xl text-balance font-display text-5xl font-semibold leading-[1.02] tracking-tight text-[#fff9f1] md:text-7xl">
+            Fitness that moves with you.
+          </h1>
+          <p className="mt-6 max-w-md text-pretty text-base leading-relaxed text-[#fff9f1]/80 md:text-lg">
+            Yoga, Zumba and strength programs that adapt to your body, your schedule and your energy, every single day.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowJoinModal(true)}
+            className="group mt-10 inline-flex items-center gap-3 rounded-full bg-[#f45b16] px-7 py-3.5 text-base font-semibold text-[#fff9f1] shadow-glow transition hover:bg-[#ff451f]"
+          >
+            Join Now
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+          </button>
+        </div>
+      </section>
+
+      {/* PROGRAMS */}
+      <section className="mx-auto max-w-6xl px-6 py-20">
+        <div className="mb-10 flex items-center gap-2 text-[#f45b16]">
+          <Sparkles className="h-4 w-4" />
+          <span className="text-xs font-semibold uppercase tracking-[0.2em]">
+            Adaptive Programs
+          </span>
+        </div>
+        <div className="grid gap-6 md:grid-cols-3">
           {[
-            { icon: <Brain className="h-5 w-5" />, label: 'AI coach' },
-            { icon: <Zap className="h-5 w-5" />, label: '10-min plans' },
-            { icon: <Heart className="h-5 w-5" />, label: 'No gym required' },
-          ].map((f) => (
-            <div key={f.label} className="flex flex-col items-center gap-2 rounded-2xl border border-white/5 bg-ink-850/40 p-3 text-center">
-              <span className="text-lime-300">{f.icon}</span>
-              <span className="text-xs text-white/60">{f.label}</span>
+            {
+              title: 'Strength & Conditioning',
+              desc: 'Equipment-free or dumbbell workouts with real-time MediaPipe form coaching.',
+              img: '/site/card-strength.png',
+            },
+            {
+              title: 'Yoga & Breathwork',
+              desc: 'Safety-filtered flows, guided meditation, and gentle mobility.',
+              img: '/site/card-yoga.png',
+            },
+            {
+              title: 'Zumba Dance',
+              desc: 'Beat-synced 3D dance sessions with live movement tracking.',
+              img: '/site/card-dance.png',
+            },
+          ].map((card) => (
+            <div
+              key={card.title}
+              className="group overflow-hidden rounded-3xl border border-[#fff9f1]/10 bg-[#111111]"
+            >
+              <div className="aspect-[4/3] overflow-hidden">
+                <img
+                  src={card.img}
+                  alt={card.title}
+                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                />
+              </div>
+              <div className="p-6">
+                <h3 className="font-display text-xl font-semibold text-[#fff9f1]">
+                  {card.title}
+                </h3>
+                <p className="mt-2 text-sm text-[#f5ebdd]/70">{card.desc}</p>
+              </div>
             </div>
           ))}
         </div>
+      </section>
 
-        <p className="mt-8 text-center text-xs text-white/30">
-          Local profile · No password needed for this MVP
-        </p>
-      </div>
+      {/* START CTA */}
+      <section className="relative overflow-hidden border-t border-[#fff9f1]/10 py-24 text-center">
+        <img
+          src="/site/cta-blur.png"
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+        />
+        <div className="relative mx-auto max-w-2xl px-6">
+          <h2 className="font-display text-4xl font-bold text-[#fff9f1] md:text-5xl">
+            Ready to start your fitness era?
+          </h2>
+          <p className="mt-4 text-base text-[#f5ebdd]/75">
+            Answer a few quick onboarding questions so FITADAPT can personalize your workouts, schedule, and AI coach.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowJoinModal(true)}
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#f45b16] px-8 py-4 text-base font-semibold text-[#fff9f1] shadow-glow transition hover:bg-[#ff451f]"
+          >
+            Join Now
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* JOIN NOW -> PROFILE -> ONBOARDING MODAL */}
+      {showJoinModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+          <div className="relative w-full max-w-md rounded-3xl border border-[#fff9f1]/15 bg-[#111111] p-6 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setShowJoinModal(false)}
+              aria-label="Close"
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-[#fff9f1]/50 hover:bg-white/5 hover:text-[#fff9f1]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <h3 className="font-display text-2xl font-bold text-[#fff9f1]">
+              Join FITADAPT
+            </h3>
+            <p className="mt-1 text-sm text-[#f5ebdd]/70">
+              Enter your name and email to begin your personalized onboarding.
+            </p>
+
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#f5ebdd]/70">
+                  Your name
+                </label>
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Anushka"
+                  className="w-full rounded-xl border border-[#fff9f1]/15 bg-[#050505] px-4 py-3 text-sm text-[#fff9f1] outline-none focus:border-[#f45b16]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#f5ebdd]/70">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded-xl border border-[#fff9f1]/15 bg-[#050505] px-4 py-3 text-sm text-[#fff9f1] outline-none focus:border-[#f45b16]"
+                />
+              </div>
+
+              {error && <p className="text-xs text-[#ff451f]">{error}</p>}
+
+              <button type="submit" className="btn-primary w-full">
+                Continue to Onboarding
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

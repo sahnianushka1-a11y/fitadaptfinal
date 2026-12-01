@@ -13,8 +13,8 @@ body,
 }
 
 body {
-  background-color: #070b16;
-  color: #e8ecf5;
+  background-color: #050505;
+  color: #fff9f1;
   font-family: 'Inter', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -22,8 +22,8 @@ body {
 }
 
 ::selection {
-  background: rgba(174, 245, 10, 0.3);
-  color: #fff;
+  background: rgba(244, 91, 22, 0.35);
+  color: #fff9f1;
 }
 
 /* Scrollbar */
@@ -54,7 +54,7 @@ body {
     @apply rounded-3xl bg-ink-850/60 border border-white/5 backdrop-blur-sm shadow-card;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-lime-400 px-5 py-3 font-semibold text-ink-950 transition-all hover:bg-lime-300 hover:shadow-glow active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-lime-400 disabled:hover:shadow-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-blaze px-5 py-3 font-semibold text-bone transition-all hover:bg-flare hover:shadow-glow active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blaze disabled:hover:shadow-none;
   }
   .btn-ghost {
     @apply inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-5 py-3 font-medium text-white transition-all hover:bg-white/10 active:scale-[0.98];
@@ -69,7 +69,7 @@ body {
     text-wrap: balance;
   }
   .gradient-text {
-    @apply bg-gradient-to-r from-lime-300 via-cyan-400 to-violet-400 bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-bone via-blaze to-ember bg-clip-text text-transparent;
   }
   .skeleton {
     @apply bg-gradient-to-r from-ink-800 via-ink-750 to-ink-800 bg-[length:1000px_100%] animate-shimmer;

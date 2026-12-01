@@ -779,8 +779,10 @@ export function YogaPlayer({
           <div className="flex h-72 items-center justify-center rounded-2xl bg-gradient-to-b from-lime-400/5 to-violet-500/5">
             {currentPose && (
               <YogaFigure
+                poseId={currentPose.id}
                 kind={currentPose.kind}
                 poseName={currentPose.name}
+                playing={phase === 'active'}
               />
             )}
           </div>
