@@ -1,3 +1,4 @@
+import { BmiCalculator } from '@/components/BmiCalculator';
 import { useMemo, useState } from 'react';
 import {
   Flame,
@@ -208,6 +209,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (t: Tab) => void }) {
           </ul>
         </Card>
       </div>
+    <BmiCalculator /> 
     </div>
   );
 }
