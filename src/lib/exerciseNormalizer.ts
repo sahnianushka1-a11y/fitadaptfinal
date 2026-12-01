@@ -480,7 +480,7 @@ const TEMPLATES: Record<string, ExerciseTemplate> = {
   },
   stretch: {
     animationKey: 'stretch',
-    poseRuleKey: null,
+    poseRuleKey: 'standingstretch',
     movementCategory: 'mobility',
     bodyOrientation: 'front',
     isHold: true,
@@ -499,7 +499,12 @@ const TEMPLATES: Record<string, ExerciseTemplate> = {
     setupInstructions: 'Stand comfortably with space to raise your arms.',
     commonMistakes: ['Bouncing', 'Holding breath'],
     coachingCues: ['Breathe deeply.', 'Move within a comfortable range.'],
-    supportedPoseChecks: [],
+    supportedPoseChecks: [
+     'Overhead arm reach detection',
+     'Arm symmetry check',
+     'Standing posture tracking',
+     'Repetition counting',
+     ],
   },
 };
 

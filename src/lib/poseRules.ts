@@ -503,33 +503,101 @@ const necktilt: PoseRule = {
   cameraOrientation: 'front',
   minVisibility: 0.5,
   requiredAll: [7, 8, 11, 12],
-  framingHint: 'Face the camera straight on with your head and shoulders visible.',
+
+  framingHint:
+    'Face the camera straight on with your head and shoulders visible.',
+
   analyze: (lm) => {
     const l = lm[7];
     const r = lm[8];
-    const roll = Math.abs((Math.atan2(r.y - l.y, r.x - l.x) * 180) / Math.PI);
+
+    const roll =
+      Math.abs((Math.atan2(r.y - l.y, r.x - l.x) * 180) / Math.PI);
+
     const tilt = Math.min(roll, 180 - roll);
     const shDiff = Math.abs(lm[11].y - lm[12].y);
 
     let issue: string | undefined;
     let issueSeverity: IssueSeverity | undefined;
+
     if (shDiff > 0.045) {
       issue = "Keep your shoulders level, don't lift them.";
       issueSeverity = 'form';
     }
 
-    const phase: MovementPhaseState = tilt > 14 ? 'hold' : 'neutral';
+    const isTilted = tilt > 8;
+
+    const phase: MovementPhaseState = isTilted
+      ? 'hold'
+      : 'neutral';
+
+    const phaseLabel = isTilted
+      ? 'Gentle Neck Tilt'
+      : 'Neutral Position';
+
     return {
       metric: tilt,
       phase,
-      phaseLabel: tilt > 14 ? 'Gentle Tilt' : 'Neutral Center',
+      phaseLabel,
       issue,
       issueSeverity,
       isGoodForm: !issue,
     };
   },
 };
+const standingstretch: PoseRule = {
+  id: 'standingstretch',
+  displayName: 'Standing Mobility & Stretch',
+  mode: 'rep',
+  cameraOrientation: 'front',
+  minVisibility: 0.45,
+  requiredAll: [11, 12, 13, 14, 15, 16],
 
+  framingHint:
+    'Face the camera with your full upper body visible. Keep your shoulders, elbows, and wrists in frame.',
+
+  analyze: (lm) => {
+    const leftRaised = lm[15].y < lm[11].y - 0.08;
+    const rightRaised = lm[16].y < lm[12].y - 0.08;
+
+    const bothRaised = leftRaised && rightRaised;
+
+    const bothLowered =
+      lm[15].y > lm[11].y + 0.02 &&
+      lm[16].y > lm[12].y + 0.02;
+
+    const armDifference = Math.abs(lm[15].y - lm[16].y);
+
+    let issue: string | undefined;
+    let issueSeverity: IssueSeverity | undefined;
+
+    if (armDifference > 0.18) {
+      issue = 'Try to raise both arms evenly.';
+      issueSeverity = 'form';
+    }
+
+    const phase: MovementPhaseState = bothRaised
+      ? 'peak'
+      : bothLowered
+      ? 'start'
+      : 'neutral';
+
+    const phaseLabel = bothRaised
+      ? 'Overhead Reach'
+      : bothLowered
+      ? 'Relaxed Position'
+      : 'Raising Arms';
+
+    return {
+      metric: armDifference,
+      phase,
+      phaseLabel,
+      issue,
+      issueSeverity,
+      isGoodForm: !issue,
+    };
+  },
+};
 const RULES: Record<string, PoseRule> = {
   squat,
   pushup,
@@ -546,6 +614,7 @@ const RULES: Record<string, PoseRule> = {
   legraise,
   calfraise,
   necktilt,
+  standingstretch,
 };
 
 export const getPoseRule = (key: string | null | undefined): PoseRule | null => {
