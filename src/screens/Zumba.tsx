@@ -33,7 +33,7 @@ const Zumba3DScene = lazy(() =>
   }))
 );
 
-const MUSIC_PATH = '/music/bole-chudiyan.mp3';
+const MUSIC_PATH = '/music/bole-chudiyan-trimmed.mp3';
 
 type PlayerPhase = 'ready' | 'active' | 'paused' | 'done' | 'stopped';
 

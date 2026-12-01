@@ -12,6 +12,10 @@ import { WeeklyPlan } from '@/screens/WeeklyPlan';
 import { Progress } from '@/screens/Progress';
 import { Profile } from '@/screens/Profile';
 import { YogaCheckIn } from '@/screens/YogaCheckIn';
+import { LifeSyncCalendar } from '@/screens/LifeSyncCalendar';
+import { Zumba } from '@/screens/Zumba';
+import { CoachCompanionDrawer } from '@/components/CoachCompanionDrawer';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 import type { Tab, GeneratedWorkout } from '@/types';
 

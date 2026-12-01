@@ -21,6 +21,8 @@ import {
   generateWorkout,
   type GenerateParams,
 } from '@/lib/api';
+import { buildPersonalizedParams } from '@/lib/personalization';
+import { KineticLoader } from '@/components/KineticLoader';
 import { normalizeExercise } from '@/lib/exerciseNormalizer';
 import { ExerciseAnimator } from '@/components/ExerciseAnimator';
 

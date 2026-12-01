@@ -1,4 +1,3 @@
-
 import {
   Suspense,
   useEffect,
@@ -71,7 +70,7 @@ function AnimatedDancer({ audioRef }: AnimatedDancerProps) {
         targetHeight / (2 * Math.tan(verticalFov / 2));
       const widthDistance =
         (size.x * scale) / (2 * Math.tan(horizontalFov / 2));
-      const distance = Math.max(heightDistance, widthDistance) * 1.14;
+      const distance = Math.max(heightDistance, widthDistance) * 1.18;
 
       camera.position.set(0, targetHeight * 0.52, distance);
       camera.lookAt(0, targetHeight * 0.5, 0);
@@ -141,10 +140,10 @@ function LoadingDancer() {
 
 export function Zumba3DScene({ audioRef }: AnimatedDancerProps) {
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#21132f] via-[#17152d] to-[#111827]">
+    <div className="relative aspect-video w-full min-h-[280px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#21132f] via-[#17152d] to-[#111827]">
       <Canvas
         camera={{
-          position: [0, 1.2, 4],
+          position: [0, 1.2, 4.4],
           fov: 35,
           near: 0.1,
           far: 100,
