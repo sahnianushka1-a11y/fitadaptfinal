@@ -1,155 +1,237 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  CalendarDays,
+  ArrowLeft,
   Dumbbell,
-  Coffee,
-  Check,
-  ChevronRight,
-  Clock,
-  Flame,
+  Calendar,
+  UserCheck,
+  Activity,
+  MessageSquare,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { Card, SectionHeader, EmptyState, StatCard } from '@/components/ui';
-import { weeklyPlanFromOnboarding, todayISO, completedThisWeek } from '@/lib/storage';
-import type { Tab } from '@/types';
+import { weeklyPlanFromOnboarding, todayISO } from '@/lib/storage';
+import { generateWorkout } from '@/lib/api';
+import { buildPersonalizedParams } from '@/lib/personalization';
+import { WeeklyCalendarStrip } from '@/components/planner/WeeklyCalendarStrip';
+import { WorkoutCategoryCard } from '@/components/planner/WorkoutCategoryCard';
+import type { GeneratedWorkout, Tab } from '@/types';
+
+function resolveCardVisual(title: string, type: 'workout' | 'rest', highlighted = false) {
+  const t = title.toLowerCase();
+  const baseGrad = highlighted
+    ? 'linear-gradient(125deg, #F15A24 0%, #7C2307 55%, #0A0A0A 100%)'
+    : 'linear-gradient(125deg, #241610 0%, #141110 65%, #0A0A0A 100%)';
+
+  if (type === 'rest' || t.includes('stretch') || t.includes('mobility') || t.includes('yoga') || t.includes('recover')) {
+    return {
+      gradient: baseGrad,
+      imageSrc: '/planner/stretch-recovery.jpg',
+      imageAlt: 'Woman performing a yoga and recovery stretch',
+    };
+  }
+  if (t.includes('leg') || t.includes('lower') || t.includes('glute') || t.includes('squat')) {
+    return {
+      gradient: baseGrad,
+      imageSrc: '/planner/legs-glutes.jpg',
+      imageAlt: 'Woman performing a lower-body squat exercise',
+    };
+  }
+  if (t.includes('hiit') || t.includes('cardio') || t.includes('stamina') || t.includes('endurance')) {
+    return {
+      gradient: baseGrad,
+      imageSrc: '/planner/cardio.jpg',
+      imageAlt: 'Woman performing a dynamic cardio movement',
+    };
+  }
+  if (t.includes('upper') || t.includes('push') || t.includes('abs') || t.includes('core')) {
+    return {
+      gradient: baseGrad,
+      imageSrc: '/planner/upper-body.jpg',
+      imageAlt: 'Woman performing an upper-body and core exercise',
+    };
+  }
+  return {
+    gradient: baseGrad,
+    imageSrc: '/planner/full-body.jpg',
+    imageAlt: 'Woman performing a full-body bodyweight exercise',
+  };
+}
 
 export function WeeklyPlan({ onNavigate }: { onNavigate: (t: Tab) => void }) {
-  const { onboarding, progress } = useApp();
+  const { onboarding, progress, activeLifeMode } = useApp();
+  const [selectedDate, setSelectedDate] = useState(todayISO());
+  const [aiWorkoutsByDate, setAiWorkoutsByDate] = useState<Record<string, GeneratedWorkout>>({});
+  const [generatingDate, setGeneratingDate] = useState<string | null>(null);
 
-  const plan = useMemo(
-    () => (onboarding ? weeklyPlanFromOnboarding(onboarding.workoutDuration, onboarding.goal) : []),
-    [onboarding]
-  );
+  const plan = useMemo(() => {
+    if (!onboarding) return [];
+    const base = weeklyPlanFromOnboarding(onboarding.workoutDuration, onboarding.goal);
+    const completedDates = new Set(progress.completedWorkouts.map((w) => w.date));
+    return base.map((d) => ({
+      ...d,
+      completed: d.completed || completedDates.has(d.date),
+    }));
+  }, [onboarding, progress.completedWorkouts]);
 
   if (!onboarding) return null;
 
-  const today = todayISO();
-  const todayPlan = plan.find((p) => p.date === today);
-  const weekCount = completedThisWeek(progress.completedWorkouts);
-  const totalWorkouts = plan.filter((p) => p.type === 'workout').length;
-  const completedCount = plan.filter((p) => p.completed).length;
+  const selectedDay = plan.find((p) => p.date === selectedDate) ?? plan[0];
+  const selectedAiWorkout = selectedDay ? aiWorkoutsByDate[selectedDay.date] : undefined;
+
+  const handleGenerateForDay = async (dateISO: string) => {
+    setGeneratingDate(dateISO);
+    const params = buildPersonalizedParams({
+      onboarding,
+      energy: 'moderate',
+      soreness: 'none',
+      lifeMode: activeLifeMode.mode,
+      completedWorkouts: progress.completedWorkouts,
+    });
+    const res = await generateWorkout(params);
+    if (res.data) {
+      setAiWorkoutsByDate((prev) => ({ ...prev, [dateISO]: res.data! }));
+    }
+    setGeneratingDate(null);
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="animate-fade-up">
-        <h1 className="font-display text-3xl font-bold text-white">My Plan</h1>
-        <p className="mt-1.5 text-sm text-white/50">Your adaptive weekly schedule · built around your life</p>
-      </div>
+    <div className="-mx-4 -my-6 min-h-screen bg-[#0A0A0A] px-5 pb-28 pt-5 text-white lg:-mx-8 lg:-my-8 lg:rounded-3xl lg:px-8 lg:pb-12">
+      <div className="mx-auto max-w-md space-y-5 lg:max-w-2xl">
+        {/* Top bar */}
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            aria-label="Back to Home"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 transition hover:bg-white/20 hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#F15A24]">
+            AT HOME WORKOUT
+          </span>
+        </div>
 
-      {/* Week stats */}
-      <div className="grid grid-cols-3 gap-4 animate-fade-up" style={{ animationDelay: '0.05s' }}>
-        <StatCard icon={<CalendarDays className="h-5 w-5" />} label="Completed" value={`${completedCount}`} sub={`of ${totalWorkouts} workouts`} accent="lime" />
-        <StatCard icon={<Flame className="h-5 w-5" />} label="Streak" value={`${progress.streak}`} sub="days" accent="violet" />
-        <StatCard icon={<Clock className="h-5 w-5" />} label="Weekly mins" value={`${weekCount * onboarding.workoutDuration}`} sub="active" accent="cyan" />
-      </div>
-
-      {/* Today's plan highlight */}
-      {todayPlan && (
-        <Card className="relative overflow-hidden p-6 animate-fade-up" style={{ animationDelay: '0.1s' }}>
-          <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-lime-400/10 blur-3xl" />
-          <div className="relative flex items-center justify-between gap-4">
-            <div className="flex-1">
-              <p className="text-xs font-medium uppercase tracking-wider text-lime-300">Today</p>
-              <h2 className="mt-1 font-display text-xl font-bold text-white">{todayPlan.workoutTitle}</h2>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <span className={`chip ${todayPlan.type === 'rest' ? 'bg-violet-500/15 text-violet-300' : 'bg-lime-400/15 text-lime-300'}`}>
-                  {todayPlan.type === 'rest' ? <Coffee className="h-3 w-3" /> : <Dumbbell className="h-3 w-3" />}
-                  {todayPlan.type === 'rest' ? 'Rest day' : 'Workout'}
-                </span>
-                {todayPlan.type === 'workout' && (
-                  <span className="chip bg-white/5 text-white/60">{onboarding.workoutDuration} min · {onboarding.level}</span>
-                )}
-              </div>
-            </div>
-            {todayPlan.type === 'workout' && (
-              <button onClick={() => onNavigate('workouts')} className="btn-primary shrink-0">
-                Start <ChevronRight className="h-4 w-4" />
-              </button>
-            )}
+        {/* Heading + Divider */}
+        <div className="flex items-end justify-between">
+          <div>
+            <h1 className="font-display text-3xl font-bold tracking-tight text-white">
+              Week 1
+            </h1>
           </div>
-        </Card>
-      )}
+          {selectedDay && (
+            <button
+              type="button"
+              disabled={generatingDate === selectedDay.date}
+              onClick={() => handleGenerateForDay(selectedDay.date)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#F15A24] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#ff451f] disabled:opacity-50"
+            >
+              {generatingDate === selectedDay.date ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              {selectedAiWorkout ? 'Regenerate Day' : 'AI Personalize Day'}
+            </button>
+          )}
+        </div>
+        <div className="h-px w-full bg-white/10" />
 
-      {/* Full week schedule */}
-      <div className="animate-fade-up" style={{ animationDelay: '0.15s' }}>
-        <SectionHeader title="Weekly schedule" subtitle="Adapted to your preferred workout time" />
+        {/* 7-day horizontal calendar */}
+        <WeeklyCalendarStrip
+          days={plan}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+        />
+
+        {/* Selected Day's Featured Workout */}
+        {selectedDay && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#D7F36A]">
+              {selectedDay.date === todayISO() ? "Today's Exercise" : `Selected · ${selectedDay.label}`} ({selectedDay.date})
+            </p>
+            {(() => {
+              const title = selectedAiWorkout?.title ?? selectedDay.workoutTitle ?? 'Workout';
+              const mins = selectedAiWorkout?.estimatedMinutes ?? onboarding.workoutDuration;
+              const vis = resolveCardVisual(title, selectedDay.type, true);
+              return (
+                <WorkoutCategoryCard
+                  title={title.toUpperCase()}
+                  durationMinutes={mins}
+                  gradient={vis.gradient}
+                  imageSrc={vis.imageSrc}
+                  imageAlt={vis.imageAlt}
+                  isSelected
+                  badgeText={selectedDay.date === todayISO() ? 'TODAY' : 'SELECTED'}
+                  onClick={() =>
+                    onNavigate(selectedDay.type === 'rest' ? 'yoga' : 'workouts')
+                  }
+                />
+              );
+            })()}
+          </div>
+        )}
+
+        {/* Full Week Preview (different workout per day) */}
         <div className="space-y-3">
-          {plan.map((day, i) => {
-            const isToday = day.date === today;
-            const isPast = day.date < today;
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/45">
+            This Week&apos;s Schedule
+          </p>
+          {plan
+            .filter((d) => d.date !== selectedDate)
+            .map((day) => {
+              const aiW = aiWorkoutsByDate[day.date];
+              const title = aiW?.title ?? day.workoutTitle ?? 'Workout';
+              const mins = aiW?.estimatedMinutes ?? (day.type === 'rest' ? 10 : onboarding.workoutDuration);
+              const vis = resolveCardVisual(title, day.type, false);
+              return (
+                <WorkoutCategoryCard
+                  key={day.date}
+                  title={`${day.label} · ${title.toUpperCase()}`}
+                  durationMinutes={mins}
+                  gradient={vis.gradient}
+                  imageSrc={vis.imageSrc}
+                  imageAlt={vis.imageAlt}
+                  onClick={() => setSelectedDate(day.date)}
+                />
+              );
+            })}
+        </div>
+      </div>
+
+      {/* Minimal 5-item Bottom Navigation */}
+      <nav
+        aria-label="Weekly planner navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#0A0A0A]/95 px-4 py-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+      >
+        <div className="mx-auto flex max-w-md items-center justify-around">
+          {[
+            { id: 'workouts' as Tab, label: 'Workout', icon: Dumbbell },
+            { id: 'calendar' as Tab, label: 'Calendar', icon: Calendar },
+            { id: 'plan' as Tab, label: 'AI Coach', icon: UserCheck },
+            { id: 'progress' as Tab, label: 'Progress', icon: Activity },
+            { id: 'profile' as Tab, label: 'Chat', icon: MessageSquare },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = item.id === 'plan';
             return (
-              <Card
-                key={day.date}
-                className={`p-4 transition-all ${isToday ? 'border-lime-400/30' : ''}`}
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                aria-label={item.label}
+                className={`flex flex-col items-center gap-0.5 px-3 py-1 transition ${
+                  active ? 'text-[#F15A24]' : 'text-white/45 hover:text-white'
+                }`}
               >
-                <div className="flex items-center gap-4">
-                  {/* Day indicator */}
-                  <div className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl ${
-                    day.completed ? 'bg-lime-400 text-ink-950' :
-                    day.type === 'rest' ? 'bg-violet-500/15 text-violet-300' :
-                    isToday ? 'bg-white/10 text-white ring-2 ring-lime-400/30' :
-                    isPast ? 'bg-white/5 text-white/30' : 'bg-white/5 text-white/60'
-                  }`}>
-                    <span className="text-[9px] font-medium uppercase">{day.label}</span>
-                    <span className="text-base font-bold">{new Date(day.date).getDate()}</span>
-                  </div>
-
-                  {/* Content */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-medium text-white truncate">{day.workoutTitle}</h3>
-                      {day.completed && (
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-lime-400 text-ink-950 shrink-0">
-                          <Check className="h-3 w-3" strokeWidth={3} />
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex items-center gap-3 text-xs text-white/40">
-                      <span className="flex items-center gap-1">
-                        {day.type === 'rest' ? <Coffee className="h-3 w-3" /> : <Dumbbell className="h-3 w-3" />}
-                        {day.type === 'rest' ? 'Rest & recover' : `${onboarding.workoutDuration} min · ${day.label}`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Action */}
-                  {day.type === 'workout' && !day.completed && day.date >= today && (
-                    <button
-                      onClick={() => onNavigate('workouts')}
-                      className="shrink-0 rounded-xl border border-white/10 px-3 py-2 text-xs font-medium text-white/70 transition-colors hover:bg-white/5 hover:text-white"
-                    >
-                      {isToday ? 'Start' : 'Preview'}
-                    </button>
-                  )}
-                </div>
-              </Card>
+                <Icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.75} />
+                {active && <span className="h-1 w-1 rounded-full bg-[#D7F36A]" />}
+              </button>
             );
           })}
         </div>
-      </div>
-
-      {/* Plan logic note */}
-      <Card className="p-5 animate-fade-up" style={{ animationDelay: '0.2s' }}>
-        <div className="flex items-start gap-3">
-          <CalendarDays className="h-5 w-5 shrink-0 text-cyan-400" />
-          <div>
-            <p className="text-sm font-medium text-white">How your plan adapts</p>
-            <p className="mt-1 text-sm text-white/50">
-              Workouts are scheduled around your preferred {onboarding.workoutTime} slot with {onboarding.workoutDuration}-minute sessions.
-              Rest days are built in so your streak survives recovery. Your plan reshuffles as you complete workouts.
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      {progress.completedWorkouts.length === 0 && (
-        <EmptyState
-          icon={<CalendarDays className="h-8 w-8" />}
-          title="No completed workouts yet"
-          description="Finish your first session to see it reflected here and start building your streak."
-          action={<button onClick={() => onNavigate('workouts')} className="btn-primary">Generate a workout</button>}
-        />
-      )}
+      </nav>
     </div>
   );
 }

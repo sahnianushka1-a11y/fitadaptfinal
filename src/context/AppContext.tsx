@@ -64,6 +64,7 @@ interface AppContextValue {
   logout: () => void;
   calendarEvents: CalendarEvent[];
   addCalendarEvent: (ev: Omit<CalendarEvent, 'id'>) => void;
+  updateCalendarEvent: (id: string, patch: Partial<Omit<CalendarEvent, 'id'>>) => void;
   deleteCalendarEvent: (id: string) => void;
   scheduledWorkouts: ScheduledWorkout[];
   scheduleWorkout: (w: Omit<ScheduledWorkout, 'id' | 'rescheduleHistory'>) => void;
@@ -201,6 +202,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     calendarEvents,
     addCalendarEvent: (ev) => {
       setCalendarEvents((prev) => [...prev, { ...ev, id: crypto.randomUUID() }]);
+    },
+    updateCalendarEvent: (id, patch) => {
+      setCalendarEvents((prev) =>
+        prev.map((e) => (e.id === id ? { ...e, ...patch } : e))
+      );
     },
     deleteCalendarEvent: (id) => {
       setCalendarEvents((prev) => prev.filter((e) => e.id !== id));

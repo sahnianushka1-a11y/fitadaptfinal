@@ -12,7 +12,7 @@ import { Html, useAnimations, useGLTF } from '@react-three/drei';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 
-const MODEL_PATH = '/models/zumba-dancer.glb';
+const MODEL_PATH = '/models/zumba-dancer.glb?v=anarkali2';
 
 interface AnimatedDancerProps {
   audioRef: RefObject<HTMLAudioElement | null>;
@@ -162,8 +162,9 @@ export function Zumba3DScene({ audioRef }: AnimatedDancerProps) {
           gl.toneMappingExposure = 1;
         }}
       >
-        <ambientLight intensity={0.38} />
-        <directionalLight position={[3, 5, 4]} intensity={0.9} />
+        <ambientLight intensity={0.65} />
+        <hemisphereLight args={['#fff5e6', '#2a1f1a', 0.85]} />
+        <directionalLight position={[3, 5, 4]} intensity={1.1} />
 
         <Suspense fallback={<LoadingDancer />}>
           <AnimatedDancer audioRef={audioRef} />
