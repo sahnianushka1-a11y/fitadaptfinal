@@ -1,447 +1,494 @@
 import { useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Dumbbell,
-  Target,
-  Activity,
-  User,
-  Clock,
-  Package,
-  ShieldAlert,
-  MessageSquare,
-} from 'lucide-react';
-import type {
-  OnboardingData,
-  GymReason,
-  FitnessGoal,
-  FitnessLevel,
-  Equipment,
-  CoachLanguage,
-  CoachPersonality,
-} from '@/types';
+import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react';
+import type { OnboardingData } from '@/types';
 import { useApp } from '@/context/AppContext';
+import {
+  DURATIONS,
+  EMOTION_MAP,
+  EMPTY_ONBOARDING,
+  EQUIPMENT_LIST,
+  GOALS,
+  GYM_REASONS,
+  LANGUAGES,
+  LEVELS,
+  PERSONALITIES,
+  STEP_META,
+  TOTAL_STEPS,
+  WORKOUT_TIMES,
+  type MascotEmotion,
+} from '@/lib/onboardingQuestions';
+import { Mascot } from '@/components/onboarding/Mascot';
+import { GearProp } from '@/components/onboarding/GearProp';
+import { BarbellProgress } from '@/components/onboarding/BarbellProgress';
 
-const TOTAL_STEPS = 8;
-
-const gymReasons: { id: GymReason; label: string; emoji: string }[] = [
-  { id: 'Gym membership but never go', label: 'I have a gym membership but never go', emoji: '💸' },
-  { id: 'Too expensive', label: 'Too expensive', emoji: '🏷️' },
-  { id: 'Chaotic schedule', label: 'Work / college schedule is chaotic', emoji: '🌀' },
-  { id: 'Gym anxiety', label: 'Gym anxiety', emoji: '😰' },
-  { id: 'Prefer home workouts', label: 'I prefer working out at home', emoji: '🏠' },
-  { id: 'Need accountability', label: 'I just need someone to keep me accountable', emoji: '🤝' },
-];
-
-const goals: { id: FitnessGoal; label: string; desc: string }[] = [
-  { id: 'Build strength', label: 'Build strength', desc: 'Muscle & power' },
-  { id: 'Improve stamina', label: 'Improve stamina', desc: 'Endurance & cardio' },
-  { id: 'General fitness', label: 'General fitness', desc: 'Stay active & healthy' },
-  { id: 'Improve mobility', label: 'Improve mobility', desc: 'Flexibility & movement' },
-  { id: 'Weight management', label: 'Weight management', desc: 'Sustainable habits' },
-];
-
-const levels: { id: FitnessLevel; label: string; desc: string }[] = [
-  { id: 'Beginner', label: 'Beginner', desc: 'New to working out or restarting' },
-  { id: 'Intermediate', label: 'Intermediate', desc: 'Work out occasionally' },
-  { id: 'Advanced', label: 'Advanced', desc: 'Consistent training for 6+ months' },
-];
-
-const equipmentList: { id: Equipment; label: string }[] = [
-  { id: 'No equipment', label: 'No equipment' },
-  { id: 'Chair', label: 'Chair' },
-  { id: 'Yoga mat', label: 'Yoga mat' },
-  { id: 'Dumbbells', label: 'Dumbbells' },
-  { id: 'Water bottles', label: 'Water bottles' },
-  { id: 'Backpack', label: 'Backpack' },
-  { id: 'Stairs', label: 'Stairs' },
-];
-
-const languages: CoachLanguage[] = ['English', 'Hindi', 'Kannada', 'Hinglish'];
-const personalities: { id: CoachPersonality; label: string; desc: string }[] = [
-  { id: 'Supportive bestie', label: 'Supportive bestie', desc: 'Hype, encouragement, gentle nudges' },
-  { id: 'Savage motivator', label: 'Savage motivator', desc: 'Witty, honest, slightly ruthless' },
-  { id: 'Calm coach', label: 'Calm coach', desc: 'Steady, mindful, no pressure' },
-  { id: 'Strict accountability partner', label: 'Strict accountability partner', desc: 'No excuses, no zero days' },
-];
-
-const durations: (10 | 15 | 20 | 30 | 45)[] = [10, 15, 20, 30, 45];
-
-const empty: OnboardingData = {
-  gymReasons: [],
-  goal: 'General fitness',
-  level: 'Beginner',
-  age: '',
-  height: '',
-  weight: '',
-  wakeTime: '07:00',
-  workStart: '09:00',
-  workEnd: '18:00',
-  sleepTime: '23:00',
-  workoutTime: 'morning',
-  workoutDuration: 20,
-  equipment: [],
-  avoidMovements: '',
-  limitations: '',
-  coachLanguage: 'English',
-  coachPersonality: 'Supportive bestie',
-};
-
-export function Onboarding() {
+export function Onboarding({
+  onComplete,
+}: {
+  onComplete?: (answers: OnboardingData) => void;
+}) {
   const { setOnboarding, profile } = useApp();
   const [step, setStep] = useState(0);
-  const [data, setData] = useState<OnboardingData>(empty);
+  const [data, setData] = useState<OnboardingData>(EMPTY_ONBOARDING);
+  const [emotion, setEmotion] = useState<MascotEmotion>('happy');
+  const [celebrating, setCelebrating] = useState(false);
 
-  const update = <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) =>
+  const update = <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => {
     setData((d) => ({ ...d, [key]: value }));
+    if (typeof value === 'string' && EMOTION_MAP[value]) {
+      setEmotion(EMOTION_MAP[value]);
+    } else if (key === 'limitations' || key === 'avoidMovements') {
+      setEmotion(String(value).trim() ? 'concerned' : 'happy');
+    } else {
+      setEmotion('happy');
+    }
+  };
 
   const canProceed = (() => {
     switch (step) {
-      case 0: return data.gymReasons.length > 0;
-      case 1: return !!data.goal;
-      case 2: return !!data.level;
-      case 3: return data.age.trim() !== '' && data.height.trim() !== '';
-      case 4: return !!data.workoutTime && !!data.workoutDuration;
-      case 5: return data.equipment.length > 0;
-      case 6: return true;
-      case 7: return !!data.coachLanguage && !!data.coachPersonality;
-      default: return true;
+      case 0:
+        return data.gymReasons.length > 0;
+      case 1:
+        return !!data.goal;
+      case 2:
+        return !!data.level;
+      case 3:
+        return data.age.trim() !== '' && data.height.trim() !== '';
+      case 4:
+        return !!data.workoutTime && !!data.workoutDuration;
+      case 5:
+        return data.equipment.length > 0;
+      case 6:
+        return true;
+      case 7:
+        return !!data.coachLanguage && !!data.coachPersonality;
+      default:
+        return true;
     }
   })();
 
-  const next = () => {
-    if (step < TOTAL_STEPS - 1) setStep(step + 1);
-    else setOnboarding(data);
+  const finish = () => {
+    setCelebrating(true);
+    setEmotion('cheering');
+    window.setTimeout(() => {
+      if (onComplete) onComplete(data);
+      else setOnboarding(data);
+    }, 1100);
   };
-  const back = () => step > 0 && setStep(step - 1);
 
-  const stepIcons = [
-    <Dumbbell className="h-4 w-4" />,
-    <Target className="h-4 w-4" />,
-    <Activity className="h-4 w-4" />,
-    <User className="h-4 w-4" />,
-    <Clock className="h-4 w-4" />,
-    <Package className="h-4 w-4" />,
-    <ShieldAlert className="h-4 w-4" />,
-    <MessageSquare className="h-4 w-4" />,
-  ];
+  const next = () => {
+    if (step < TOTAL_STEPS - 1) {
+      setStep(step + 1);
+      setEmotion('curious');
+    } else {
+      finish();
+    }
+  };
+
+  const back = () => {
+    if (step > 0) {
+      setStep(step - 1);
+      setEmotion('happy');
+    }
+  };
+
+  const meta = STEP_META[step];
+
+  if (celebrating) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#0A0A0A] px-6 text-center text-white">
+        <Mascot emotion="cheering" size={132} />
+        <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#D7F36A]/15 px-3 py-1 text-xs font-semibold text-[#D7F36A]">
+          <Sparkles className="h-3.5 w-3.5" />
+          Personalised &amp; Ready
+        </div>
+        <h1 className="mt-3 font-display text-3xl font-bold sm:text-4xl">
+          Your plan is ready, {profile?.name ?? 'champ'}!
+        </h1>
+        <p className="mt-2 text-sm text-white/60">
+          Setting up your FitAdapt dashboard...
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-ink-950">
-      <div className="absolute inset-0 bg-radial-glow" />
-      <div className="absolute -top-32 right-0 h-72 w-72 rounded-full bg-violet-600/15 blur-3xl" />
+    <div className="relative min-h-screen overflow-hidden bg-[#0A0A0A] text-white">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(60% 50% at 50% 0%, rgba(241,90,36,0.22) 0%, transparent 70%)',
+        }}
+      />
 
       <div className="relative z-10 mx-auto max-w-2xl px-5 py-8">
-        {/* Progress */}
-        <div className="mb-8">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-white/40">
-              Step {step + 1} of {TOTAL_STEPS}
-            </span>
-            <span className="text-xs text-white/40">Hi {profile?.name}</span>
+        {/* Top Barbell Progress + Hi Name */}
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <BarbellProgress currentStep={step} totalSteps={TOTAL_STEPS} />
+          <span className="text-xs font-medium text-white/50">
+            Hi {profile?.name}
+          </span>
+        </div>
+
+        {/* Mascot + GearProp Header */}
+        <div className="mb-6 flex items-center justify-between rounded-3xl border border-white/10 bg-[#111111] p-4">
+          <div className="flex items-center gap-4">
+            <GearProp prop={meta.prop} />
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F15A24]">
+                Step {step + 1} of {TOTAL_STEPS}
+              </span>
+              <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
+                {meta.title}
+              </h1>
+              <p className="mt-0.5 text-xs text-white/55 sm:text-sm">
+                {meta.subtitle}
+              </p>
+            </div>
           </div>
-          <div className="flex gap-1.5">
-            {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
-              <div
-                key={i}
-                className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${
-                  i <= step ? 'bg-lime-400' : 'bg-white/10'
-                }`}
-              />
-            ))}
+          <div className="hidden shrink-0 sm:block">
+            <Mascot emotion={emotion} size={84} />
           </div>
         </div>
 
-        <div key={step} className="animate-fade-up">
+        {/* Question Card */}
+        <div
+          key={step}
+          className="rounded-3xl border border-white/10 bg-[#111111] p-5 shadow-2xl animate-scale-in"
+        >
           {step === 0 && (
-            <Step
-              title="What's your gym situation?"
-              subtitle="Pick whatever feels true. No judgment — only solutions."
-            >
-              <div className="grid gap-3">
-                {gymReasons.map((r) => (
-                  <SelectCard
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {GYM_REASONS.map((r) => {
+                const selected = data.gymReasons.includes(r.id);
+                return (
+                  <button
                     key={r.id}
-                    selected={data.gymReasons.includes(r.id)}
-                    onClick={() =>
-                      update('gymReasons',
-                        data.gymReasons.includes(r.id)
-                          ? data.gymReasons.filter((g) => g !== r.id)
-                          : [...data.gymReasons, r.id]
-                      )
-                    }
+                    type="button"
+                    onClick={() => {
+                      const nextReasons = selected
+                        ? data.gymReasons.filter((x) => x !== r.id)
+                        : [...data.gymReasons, r.id];
+                      update('gymReasons', nextReasons);
+                      if (!selected && EMOTION_MAP[r.id]) {
+                        setEmotion(EMOTION_MAP[r.id]);
+                      }
+                    }}
+                    className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7F36A] ${
+                      selected
+                        ? 'border-[#F15A24] bg-[#F15A24]/15 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-[#D7F36A]/50'
+                    }`}
                   >
                     <span className="text-xl">{r.emoji}</span>
-                    <span className="flex-1 text-sm">{r.label}</span>
-                  </SelectCard>
-                ))}
-              </div>
-            </Step>
+                    <span className="flex-1 text-sm font-medium">{r.label}</span>
+                    {selected && <Check className="h-4 w-4 text-[#D7F36A]" />}
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {step === 1 && (
-            <Step title="What's your main goal?" subtitle="We'll tune your workouts around this.">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {goals.map((g) => (
-                  <SelectCard
+            <div className="space-y-2.5">
+              {GOALS.map((g) => {
+                const selected = data.goal === g.id;
+                return (
+                  <button
                     key={g.id}
-                    selected={data.goal === g.id}
+                    type="button"
                     onClick={() => update('goal', g.id)}
-                    column
+                    className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7F36A] ${
+                      selected
+                        ? 'border-[#F15A24] bg-[#F15A24]/15 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-[#D7F36A]/50'
+                    }`}
                   >
-                    <div className="flex-1">
-                      <p className="font-medium text-white">{g.label}</p>
-                      <p className="text-xs text-white/40">{g.desc}</p>
+                    <div>
+                      <p className="text-sm font-semibold">{g.label}</p>
+                      <p className="text-xs text-white/50">{g.desc}</p>
                     </div>
-                  </SelectCard>
-                ))}
-              </div>
-            </Step>
+                    {selected && <Check className="h-4 w-4 text-[#D7F36A]" />}
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {step === 2 && (
-            <Step title="Your current fitness level" subtitle="Be honest — we'll progress you up gradually.">
-              <div className="grid gap-3">
-                {levels.map((l) => (
-                  <SelectCard key={l.id} selected={data.level === l.id} onClick={() => update('level', l.id)}>
-                    <div className="flex-1">
-                      <p className="font-medium text-white">{l.label}</p>
-                      <p className="text-xs text-white/40">{l.desc}</p>
+            <div className="space-y-2.5">
+              {LEVELS.map((l) => {
+                const selected = data.level === l.id;
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => update('level', l.id)}
+                    className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7F36A] ${
+                      selected
+                        ? 'border-[#F15A24] bg-[#F15A24]/15 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-[#D7F36A]/50'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">{l.label}</p>
+                      <p className="text-xs text-white/50">{l.desc}</p>
                     </div>
-                  </SelectCard>
-                ))}
-              </div>
-            </Step>
+                    {selected && <Check className="h-4 w-4 text-[#D7F36A]" />}
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {step === 3 && (
-            <Step title="Basic profile" subtitle="Used to personalise intensity. Weight is optional.">
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Age">
-                  <input value={data.age} onChange={(e) => update('age', e.target.value)} type="number" placeholder="22" className={inputCls} />
-                </Field>
-                <Field label="Height (cm)">
-                  <input value={data.height} onChange={(e) => update('height', e.target.value)} type="number" placeholder="170" className={inputCls} />
-                </Field>
-                <Field label="Weight (kg) — optional">
-                  <input value={data.weight} onChange={(e) => update('weight', e.target.value)} type="number" placeholder="65" className={inputCls} />
-                </Field>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-white/60">
+                  Age *
+                </label>
+                <input
+                  type="number"
+                  value={data.age}
+                  onChange={(e) => update('age', e.target.value)}
+                  placeholder="22"
+                  className="w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3 py-2.5 text-sm text-white outline-none focus:border-[#D7F36A]"
+                />
               </div>
-            </Step>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-white/60">
+                  Height (cm) *
+                </label>
+                <input
+                  type="number"
+                  value={data.height}
+                  onChange={(e) => update('height', e.target.value)}
+                  placeholder="168"
+                  className="w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3 py-2.5 text-sm text-white outline-none focus:border-[#D7F36A]"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-white/60">
+                  Weight (kg, optional)
+                </label>
+                <input
+                  type="number"
+                  value={data.weight}
+                  onChange={(e) => update('weight', e.target.value)}
+                  placeholder="62"
+                  className="w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3 py-2.5 text-sm text-white outline-none focus:border-[#D7F36A]"
+                />
+              </div>
+            </div>
           )}
 
           {step === 4 && (
-            <Step title="Your daily schedule" subtitle="We'll find the best workout window for you.">
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Wake-up time"><input type="time" value={data.wakeTime} onChange={(e) => update('wakeTime', e.target.value)} className={inputCls} /></Field>
-                <Field label="Sleep time"><input type="time" value={data.sleepTime} onChange={(e) => update('sleepTime', e.target.value)} className={inputCls} /></Field>
-                <Field label="Work/college start"><input type="time" value={data.workStart} onChange={(e) => update('workStart', e.target.value)} className={inputCls} /></Field>
-                <Field label="Work/college end"><input type="time" value={data.workEnd} onChange={(e) => update('workEnd', e.target.value)} className={inputCls} /></Field>
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ['wakeTime', 'Wake up'],
+                  ['workStart', 'Work / college start'],
+                  ['workEnd', 'Work / college end'],
+                  ['sleepTime', 'Sleep time'],
+                ].map(([key, label]) => (
+                  <label key={key} className="text-xs text-white/60">
+                    {label}
+                    <input
+                      type="time"
+                      value={data[key as keyof OnboardingData] as string}
+                      onChange={(e) =>
+                        update(key as keyof OnboardingData, e.target.value as never)
+                      }
+                      className="mt-1 block w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3 py-2 text-xs text-white outline-none focus:border-[#D7F36A]"
+                    />
+                  </label>
+                ))}
               </div>
-              <div className="mt-5">
-                <p className="mb-2 text-sm font-medium text-white/70">Preferred workout time</p>
-                <div className="flex flex-wrap gap-2">
-                  {['morning', 'afternoon', 'evening', 'night'].map((t) => (
-                    <Chip key={t} selected={data.workoutTime === t} onClick={() => update('workoutTime', t)}>
-                      {t[0].toUpperCase() + t.slice(1)}
-                    </Chip>
+
+              <div>
+                <p className="mb-2 text-xs font-medium text-white/60">
+                  Preferred workout window
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {WORKOUT_TIMES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => update('workoutTime', t)}
+                      className={`rounded-xl border py-2.5 text-xs font-medium capitalize transition ${
+                        data.workoutTime === t
+                          ? 'border-[#F15A24] bg-[#F15A24]/15 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-white/65'
+                      }`}
+                    >
+                      {t}
+                    </button>
                   ))}
                 </div>
               </div>
-              <div className="mt-5">
-                <p className="mb-2 text-sm font-medium text-white/70">Available duration</p>
-                <div className="flex flex-wrap gap-2">
-                  {durations.map((d) => (
-                    <Chip key={d} selected={data.workoutDuration === d} onClick={() => update('workoutDuration', d)}>
-                      {d} min
-                    </Chip>
+
+              <div>
+                <p className="mb-2 text-xs font-medium text-white/60">
+                  Workout duration
+                </p>
+                <div className="grid grid-cols-5 gap-2">
+                  {DURATIONS.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => update('workoutDuration', d)}
+                      className={`rounded-xl border py-2.5 text-xs font-semibold transition ${
+                        data.workoutDuration === d
+                          ? 'border-[#D7F36A] bg-[#D7F36A]/15 text-[#D7F36A]'
+                          : 'border-white/10 bg-white/[0.03] text-white/65'
+                      }`}
+                    >
+                      {d}m
+                    </button>
                   ))}
                 </div>
               </div>
-            </Step>
+            </div>
           )}
 
           {step === 5 && (
-            <Step title="Equipment you have" subtitle="Select all that apply. We'll work with what you've got.">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {equipmentList.map((eq) => (
-                  <SelectCard
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {EQUIPMENT_LIST.map((eq) => {
+                const selected = data.equipment.includes(eq.id);
+                return (
+                  <button
                     key={eq.id}
-                    selected={data.equipment.includes(eq.id)}
-                    onClick={() =>
-                      update('equipment',
-                        data.equipment.includes(eq.id)
-                          ? data.equipment.filter((e) => e !== eq.id)
-                          : [...data.equipment, eq.id]
-                      )
-                    }
-                    column
+                    type="button"
+                    onClick={() => {
+                      const nextEq = selected
+                        ? data.equipment.filter((x) => x !== eq.id)
+                        : [...data.equipment, eq.id];
+                      update('equipment', nextEq);
+                      if (!selected && EMOTION_MAP[eq.id]) {
+                        setEmotion(EMOTION_MAP[eq.id]);
+                      }
+                    }}
+                    className={`flex items-center justify-between rounded-2xl border p-3.5 text-sm font-medium transition ${
+                      selected
+                        ? 'border-[#F15A24] bg-[#F15A24]/15 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-[#D7F36A]/50'
+                    }`}
                   >
-                    <span className="text-sm">{eq.label}</span>
-                  </SelectCard>
-                ))}
-              </div>
-            </Step>
+                    <span>{eq.label}</span>
+                    {selected && <Check className="h-4 w-4 text-[#D7F36A]" />}
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {step === 6 && (
-            <Step
-              title="Movement preferences & limitations"
-              subtitle="We'll avoid anything that bothers you. This isn't medical advice — see a pro for pain."
-            >
-              <Field label="Any movements you want to avoid? (optional)">
-                <textarea
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-white/60">
+                  Movements to avoid (optional)
+                </label>
+                <input
+                  type="text"
                   value={data.avoidMovements}
                   onChange={(e) => update('avoidMovements', e.target.value)}
-                  placeholder="e.g. Burpees, jumping, planks on wrists…"
-                  rows={3}
-                  className={`${inputCls} resize-none`}
+                  placeholder="e.g. jumping, deep squats"
+                  className="w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3 py-2.5 text-sm text-white outline-none focus:border-[#D7F36A]"
                 />
-              </Field>
-              <div className="mt-4">
-                <Field label="Any current pain or physical limitations? (optional)">
-                  <textarea
-                    value={data.limitations}
-                    onChange={(e) => update('limitations', e.target.value)}
-                    placeholder="e.g. Bad lower back, knee surgery recovery…"
-                    rows={3}
-                    className={`${inputCls} resize-none`}
-                  />
-                </Field>
-                <button
-                  onClick={() => update('limitations', 'Prefer not to say')}
-                  className="mt-2 text-xs text-white/40 hover:text-white/60 underline"
-                >
-                  Prefer not to say
-                </button>
               </div>
-            </Step>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-white/60">
+                  Pain, injuries, or physical limitations (optional)
+                </label>
+                <input
+                  type="text"
+                  value={data.limitations}
+                  onChange={(e) => update('limitations', e.target.value)}
+                  placeholder="e.g. mild knee pain, lower back stiffness"
+                  className="w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3 py-2.5 text-sm text-white outline-none focus:border-[#D7F36A]"
+                />
+              </div>
+            </div>
           )}
 
           {step === 7 && (
-            <Step title="Your coach preferences" subtitle="Pick the vibe and language that keeps you showing up.">
-              <div className="mb-5">
-                <p className="mb-2 text-sm font-medium text-white/70">Coach language</p>
-                <div className="flex flex-wrap gap-2">
-                  {languages.map((l) => (
-                    <Chip key={l} selected={data.coachLanguage === l} onClick={() => update('coachLanguage', l)}>
-                      {l}
-                    </Chip>
+            <div className="space-y-5">
+              <div>
+                <p className="mb-2 text-xs font-medium text-white/60">
+                  Coach language
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => update('coachLanguage', lang)}
+                      className={`rounded-xl border py-2.5 text-xs font-medium transition ${
+                        data.coachLanguage === lang
+                          ? 'border-[#F15A24] bg-[#F15A24]/15 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-white/65'
+                      }`}
+                    >
+                      {lang}
+                    </button>
                   ))}
                 </div>
               </div>
-              <p className="mb-2 text-sm font-medium text-white/70">Coach personality</p>
-              <div className="grid gap-3">
-                {personalities.map((p) => (
-                  <SelectCard key={p.id} selected={data.coachPersonality === p.id} onClick={() => update('coachPersonality', p.id)}>
-                    <div className="flex-1">
-                      <p className="font-medium text-white">{p.label}</p>
-                      <p className="text-xs text-white/40">{p.desc}</p>
-                    </div>
-                  </SelectCard>
-                ))}
+
+              <div>
+                <p className="mb-2 text-xs font-medium text-white/60">
+                  Coach personality
+                </p>
+                <div className="space-y-2">
+                  {PERSONALITIES.map((p) => {
+                    const selected = data.coachPersonality === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => update('coachPersonality', p.id)}
+                        className={`flex w-full items-center justify-between rounded-2xl border p-3.5 text-left transition ${
+                          selected
+                            ? 'border-[#F15A24] bg-[#F15A24]/15 text-white'
+                            : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-[#D7F36A]/50'
+                        }`}
+                      >
+                        <div>
+                          <p className="text-sm font-semibold">{p.label}</p>
+                          <p className="text-xs text-white/50">{p.desc}</p>
+                        </div>
+                        {selected && <Check className="h-4 w-4 text-[#D7F36A]" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </Step>
+            </div>
           )}
         </div>
 
-        {/* Nav buttons */}
-        <div className="mt-8 flex items-center justify-between gap-4">
+        {/* Navigation */}
+        <div className="mt-6 flex items-center justify-between gap-3">
           <button
+            type="button"
             onClick={back}
             disabled={step === 0}
             className="btn-ghost disabled:opacity-30"
           >
-            <ArrowLeft className="h-4 w-4" /> Back
+            <ArrowLeft className="h-4 w-4" />
+            Back
           </button>
-          <div className="flex gap-1">
-            {stepIcons.map((icon, i) => (
-              <div
-                key={i}
-                className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
-                  i === step ? 'bg-lime-400/20 text-lime-300' : i < step ? 'text-white/30' : 'text-white/15'
-                }`}
-              >
-                {icon}
-              </div>
-            ))}
-          </div>
-          <button onClick={next} disabled={!canProceed} className="btn-primary">
-            {step === TOTAL_STEPS - 1 ? 'Build my plan' : 'Next'}
+
+          <button
+            type="button"
+            onClick={next}
+            disabled={!canProceed}
+            className="btn-primary"
+          >
+            {step === TOTAL_STEPS - 1 ? 'Finish & Build Plan' : 'Continue'}
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>
       </div>
     </div>
-  );
-}
-
-const inputCls =
-  'w-full rounded-xl border border-white/10 bg-ink-850/60 px-4 py-3 text-white placeholder-white/30 outline-none transition-all focus:border-lime-400/50 focus:ring-2 focus:ring-lime-400/20';
-
-function Step({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <h1 className="font-display text-2xl font-bold text-white text-balance">{title}</h1>
-      <p className="mt-1.5 text-sm text-white/50">{subtitle}</p>
-      <div className="mt-6">{children}</div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-white/70">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Chip({ children, selected, onClick }: { children: React.ReactNode; selected: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all active:scale-95 ${
-        selected
-          ? 'bg-lime-400 text-ink-950 shadow-glow'
-          : 'border border-white/10 bg-white/5 text-white/70 hover:bg-white/10'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function SelectCard({
-  children,
-  selected,
-  onClick,
-  column,
-}: {
-  children: React.ReactNode;
-  selected: boolean;
-  onClick: () => void;
-  column?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition-all active:scale-[0.98] ${
-        column ? 'flex-col items-start' : ''
-      } ${
-        selected
-          ? 'border-lime-400/50 bg-lime-400/10 shadow-glow'
-          : 'border-white/10 bg-ink-850/40 hover:bg-ink-800/60 hover:border-white/20'
-      }`}
-    >
-      {children}
-      <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all ${
-        selected ? 'bg-lime-400 text-ink-950' : 'border border-white/20 text-transparent'
-      }`}>
-        <Check className="h-3.5 w-3.5" strokeWidth={3} />
-      </div>
-    </button>
   );
 }

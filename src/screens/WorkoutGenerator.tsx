@@ -28,24 +28,6 @@ import { ExerciseAnimator } from '@/components/ExerciseAnimator';
 
 import type { GeneratedWorkout, Tab } from '@/types';
 
-// Match generated exercise names with available demonstrations.
-function getExerciseDemo(name: string): string | null {
-  const exercise = name.toLowerCase().replace(/[-_]/g, ' ');
-
-  if (exercise.includes('squat')) {
-    return '/exercises/squat.gif';
-  }
-
-  if (
-    exercise.includes('push up') ||
-    exercise.includes('pushup')
-  ) {
-    return '/exercises/pushup.gif';
-  }
-
-  return null;
-}
-
 export function WorkoutGenerator({
   onNavigate,
   onWorkoutReady,
@@ -340,8 +322,6 @@ function WorkoutCard({
         <div className="space-y-5">
 
           {workout.exercises.map((ex, i) => {
-            const demo = getExerciseDemo(ex.name);
-
             return (
               <div
                 key={`${ex.name}-${i}`}
@@ -391,32 +371,10 @@ function WorkoutCard({
 
                 {/* Exercise demonstration */}
                 <div className="border-t border-white/5 bg-black/20 p-3">
-
-                  {demo ? (
-                    <>
-                      <div className="mb-2 flex items-center gap-2 text-xs font-medium text-lime-300">
-                        <Play className="h-3 w-3" />
-                        Exercise demonstration
-                      </div>
-
-                      <img
-                        src={demo}
-                        alt={`${ex.name} demonstration`}
-                        className="w-full max-h-64 rounded-xl object-contain bg-black"
-                        loading="lazy"
-                      />
-                    </>
-                  ) : (
-                    <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-white/10 text-center">
-                      <div>
-                        <Dumbbell className="mx-auto mb-2 h-6 w-6 text-white/30" />
-                        <p className="text-xs text-white/40">
-                          Demo coming soon
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
+                  <ExerciseAnimator
+                    exercise={normalizeExercise(ex as unknown as Record<string, unknown>, i)}
+                    compact
+                  />
                 </div>
               </div>
             );

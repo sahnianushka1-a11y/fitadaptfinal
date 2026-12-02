@@ -34,6 +34,10 @@ import { getPoseRule } from '@/lib/poseRules';
 import { PoseOverlay } from '@/components/PoseOverlay';
 import { ExerciseAnimator } from '@/components/ExerciseAnimator';
 import { CoachCompanionDrawer } from '@/components/CoachCompanionDrawer';
+import { LiveMetricsStrip } from '@/components/metrics/LiveMetricsStrip';
+import { useHeartRateMonitor } from '@/hooks/useHeartRateMonitor';
+import { estimateCaloriesKcal } from '@/lib/calories';
+import { getExerciseVideoUrl } from '@/lib/exerciseVideos';
 import { fetchFormFeedback, sendCoachChat } from '@/lib/api';
 import { voiceCoach } from '@/lib/voiceCoach';
 import {
@@ -102,6 +106,9 @@ export function WorkoutPlayer({
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [showDetails, setShowDetails] = useState(false);
   const [earnedXp, setEarnedXp] = useState(0);
+  const [demoMode, setDemoMode] = useState<'video' | 'coach'>('coach');
+  const [activeSeconds, setActiveSeconds] = useState(0);
+  const hr = useHeartRateMonitor();
   const [coachBanner, setCoachBanner] = useState<CoachCue>({
     text: 'Tap Start workout when you are ready.',
     priority: 'movement',
@@ -117,6 +124,15 @@ export function WorkoutPlayer({
   const currentDef = universalDefs[currentIdx];
   const poseRule = getPoseRule(current?.poseRuleKey);
   const coachPersonality = onboarding?.coachPersonality ?? 'Supportive bestie';
+  const videoUrl = getExerciseVideoUrl(current);
+
+  useEffect(() => {
+    if (phase !== 'active') return;
+    const id = setInterval(() => {
+      setActiveSeconds((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase]);
 
   // Sync voice coach settings
   useEffect(() => {
@@ -655,12 +671,34 @@ export function WorkoutPlayer({
           <Card className="relative overflow-hidden">
             <div className="relative min-h-[300px] lg:min-h-[380px]">
               {current && (
-                <ExerciseAnimator
-                  exercise={current}
-                  autoPlay={phase !== 'paused'}
-                  externalPaused={phase === 'paused' || phase === 'rest'}
-                  trainerName={profile?.name}
-                />
+                videoUrl && demoMode === 'video' ? (
+                  <video
+                    key={videoUrl}
+                    src={videoUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="h-full min-h-[300px] w-full object-cover lg:min-h-[380px]"
+                  />
+                ) : (
+                  <ExerciseAnimator
+                    exercise={current}
+                    autoPlay={phase !== 'paused'}
+                    externalPaused={phase === 'paused' || phase === 'rest'}
+                    trainerName={profile?.name}
+                  />
+                )
+              )}
+
+              {videoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setDemoMode((m) => (m === 'video' ? 'coach' : 'video'))}
+                  className="absolute right-3 top-3 z-10 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-sm hover:border-[#B2FF12]/60"
+                >
+                  {demoMode === 'video' ? 'Video · Switch to Coach' : 'Coach · Switch to Video'}
+                </button>
               )}
 
               {phase === 'rest' && (
@@ -1086,6 +1124,27 @@ export function WorkoutPlayer({
                   Complete Set {currentSet} &amp; Rest
                 </button>
               )}
+
+              <LiveMetricsStrip
+                reps={reps}
+                targetReps={parseInt(String(current?.reps ?? '12'), 10) || 12}
+                isTimeBased={poseRule?.mode === 'hold'}
+                elapsedSeconds={elapsed}
+                targetSeconds={exerciseDuration}
+                caloriesKcal={estimateCaloriesKcal({
+                  exerciseName: current?.name,
+                  activeSeconds,
+                  weightKg: Number(onboarding?.weight) || undefined,
+                })}
+                workoutPct={workoutProgressPct}
+                bpm={hr.bpm}
+                hrStatus={hr.status}
+                hrError={hr.error}
+                hrSupported={hr.isSupported}
+                onConnectHr={hr.connect}
+                onDisconnectHr={hr.disconnect}
+                paused={phase !== 'active'}
+              />
 
               <button
                 type="button"
